@@ -1,0 +1,42 @@
+# ROAM API — Render Blueprint.
+#
+# Deploy: connect this repo in Render and apply this blueprint, or
+# `render blueprint launch`. The API runs on Render; the frontend is
+# deployed separately (e.g. Vercel) — set its URL as CORS_ORIGIN below.
+#
+# Database: Neon Postgres. Create the Neon database first and paste its
+# connection string into the DATABASE_URL env var in the Render dashboard
+# (sync: false — it is a secret, not stored here).
+#
+# NOTE: Render injects PORT automatically at runtime; the PORT env var
+# below is NOT set, so the service listens on Render's PORT. The API
+# defaults to 4000 locally when PORT is unset.
+#
+# The preDeployCommand runs before every deploy: it generates the Prisma
+# client against the production Postgres schema, pushes the schema
+# (db push is safe for this early-stage app; switch to migrations later),
+# and runs the seed. The seed script is idempotent, so re-running it on
+# every deploy is safe.
+
+services:
+  - type: web
+    name: roam-api
+    env: node
+    plan: free
+    rootDir: apps/api
+    buildCommand: npm install && npm run build
+    preDeployCommand: >-
+      npx prisma generate --schema prisma/schema.postgres.prisma &&
+      npx prisma db push --schema prisma/schema.postgres.prisma &&
+      npm run seed
+    startCommand: node dist/index.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false # Neon Postgres connection string (postgresql://...?sslmode=require)
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false # comma-separated frontend origin(s), e.g. https://roam.vercel.app

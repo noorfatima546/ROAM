@@ -146,8 +146,8 @@ export default function Inbox() {
 
   return (
     <div className="space-y-6">
-      <div><h1 className="text-3xl font-bold">Travel Inbox</h1><p className="text-roam-muted mt-1">Everything you find elsewhere, in one place — then into your plans.{live ? "" : " (Showing saved data — start the API for a live inbox.)"}</p></div>
-      <div className="grid md:grid-cols-3 gap-4">{steps.map((s) => <div key={s.n} className="card p-5"><span className="w-8 h-8 rounded-full bg-roam-navy text-white flex items-center justify-center font-bold">{s.n}</span><h3 className="font-semibold mt-3">{s.title}</h3><p className="text-sm text-roam-muted mt-1">{s.text}</p></div>)}</div>
+      <div><h1 className="page-title">Travel Inbox</h1><p className="text-roam-muted mt-1">Everything you find elsewhere, in one place — then into your plans.{live ? "" : " (Showing saved data — start the API for a live inbox.)"}</p></div>
+      <div className="grid md:grid-cols-3 gap-4">{steps.map((s) => <div key={s.n} className="card p-5"><span className="w-8 h-8 rounded-full bg-roam-navy text-white flex items-center justify-center font-semibold">{s.n}</span><h3 className="font-semibold mt-3">{s.title}</h3><p className="text-sm text-roam-muted mt-1">{s.text}</p></div>)}</div>
       <div className="card p-5">
         <label className="label">Step 1 — Drop it in</label>
         <div className="flex gap-2"><input className="input" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") onAdd(); }} placeholder="Paste an Instagram link, or type a note…" /><button className="btn-primary" onClick={onAdd}>Add to inbox</button></div>
@@ -163,7 +163,7 @@ export default function Inbox() {
             <div className="p-4">
               <div className="flex justify-between gap-2"><h3 className="font-semibold">{i.title}</h3><span className={`pill ${i.status === "Saved" ? "!bg-emerald-100 !text-emerald-800" : "!bg-amber-100 !text-amber-800"}`}>{i.status}</span></div>
               <p className="text-xs text-roam-muted mt-1">{i.source} · {i.category}</p>
-              <p className="text-sm text-slate-600 mt-2">{i.detail}</p>
+              <p className="text-sm text-roam-muted mt-2">{i.detail}</p>
               {i.status === "Needs review" ? (
                 editingId === i.id ? (
                   <div className="mt-4 space-y-2">

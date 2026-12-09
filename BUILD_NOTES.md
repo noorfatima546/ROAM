@@ -83,6 +83,10 @@ Prepared for production deployment (Vercel + Render + Neon), not yet live — se
 
 **If a Lahore trip was already created live with Rome entries saved:** delete that trip (trip card ⋯ menu or Trip settings → Danger zone) and recreate it — or open it and use "Plan with ROAM AI" to replace the AI-suggested entries. The saved Rome entries are data, not code, so the fix alone won't rewrite them.
 
+## Figma-style design pass (9 Dec 2026)
+
+Noor: "the style is bold again i need figma like design". One type system in `apps/web/app/globals.css`: base body text is now muted #667085 at 15px (was dark navy #172B4D everywhere); headings are navy #172B4D, semibold (600), never bold — `.page-title` 30px, `.section-title` 20px, `.card-title` 16px, base h1/h2/h3/h4 + `strong`/`b` capped at 600. All 33 `font-bold` uses removed (grep-verified, 0 left in app/components); every page h1 is now `.page-title`, section h2s `.section-title`, card h2s `.card-title`; body copy unified to `text-roam-muted` (was mixed `text-slate-600` / `text-roam-muted`); Sidebar wordmark semibold, inactive links muted, active item still soft blue #EEF2F7 + navy. Budget/overview numbers are semibold navy. No layout, feature, data, route or copy changes; colours unchanged (#F7F8FA / #172B4D / #667085 / #5478A5). Verified: root build exit 0, web 19/19 pages, compiled CSS contains 0 `font-weight:700`, production server returned 200 with `page-title` on / and /trips. One deliberate exception: the red "Couldn't load this trip" h1 stays `text-2xl font-semibold text-red-800` (semibold, not bold) so it keeps its error colour.
+
 ## How to run + test
 
 ```bash

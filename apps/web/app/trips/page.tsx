@@ -41,7 +41,7 @@ export default function MyTrips() {
   }
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between"><div><h1 className="text-3xl font-bold">My Trips</h1><p className="text-roam-muted mt-1">{trips.length} trips · day-by-day plans, shared budgets, people &amp; access.{live ? "" : " (Showing saved data — start the API for live trips.)"}</p></div><Link href="/trips/new" className="btn-primary">+ Create trip</Link></div>
+      <div className="flex items-center justify-between"><div><h1 className="page-title">My Trips</h1><p className="text-roam-muted mt-1">{trips.length} trips · day-by-day plans, shared budgets, people &amp; access.{live ? "" : " (Showing saved data — start the API for live trips.)"}</p></div><Link href="/trips/new" className="btn-primary">+ Create trip</Link></div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
         {trips.map((t) => <TripCard key={t.id} trip={t} onDelete={onDelete} />)}

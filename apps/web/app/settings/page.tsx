@@ -134,7 +134,7 @@ export default function Settings() {
 
   return (
     <div className="space-y-6 max-w-2xl">
-      <div><h1 className="text-3xl font-bold">Profile &amp; Settings</h1><p className="text-roam-muted mt-1">How ROAM talks to you — and what currency it prices things in.{live ? "" : " (Showing saved data — start the API for your live profile.)"}</p></div>
+      <div><h1 className="page-title">Profile &amp; Settings</h1><p className="text-roam-muted mt-1">How ROAM talks to you — and what currency it prices things in.{live ? "" : " (Showing saved data — start the API for your live profile.)"}</p></div>
       {loading && <p className="text-sm text-roam-muted">Loading your profile…</p>}
       <div className="card p-6 space-y-4">
         <div className="flex items-center gap-4">
@@ -182,7 +182,7 @@ export default function Settings() {
         {!live && <p className="text-xs text-roam-muted">Saving needs the live API — your edits are kept on this page until then.</p>}
       </div>
       <div className="card p-6">
-        <h2 className="font-semibold">Notifications</h2>
+        <h2 className="card-title">Notifications</h2>
         <p className="text-sm text-roam-muted mt-1">Reminders before trips, replies from travel buddies, and AI plan updates.</p>
         <div className="mt-3 divide-y divide-slate-100">
           <Toggle label="Email reminders" checked={notifs.emailReminders} onChange={(v) => setNotifs((c) => ({ ...c, emailReminders: v }))} />

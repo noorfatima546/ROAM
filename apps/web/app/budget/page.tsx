@@ -162,21 +162,21 @@ export default function Budget() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div><h1 className="text-3xl font-bold">Budget — {trip.title}</h1><p className="text-roam-muted mt-1">Shared budget · €{budget.total} total · €{budget.estimated} estimated · €{budget.spent} spent so far.{live ? "" : " (Showing saved data — start the API for a live budget.)"}</p></div>
+        <div><h1 className="page-title">Budget — {trip.title}</h1><p className="text-roam-muted mt-1">Shared budget · €{budget.total} total · €{budget.estimated} estimated · €{budget.spent} spent so far.{live ? "" : " (Showing saved data — start the API for a live budget.)"}</p></div>
         <select className="input !w-auto" value={trip.id} onChange={(e) => onTripChange(e.target.value)} aria-label="Trip">
           {trips.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
         </select>
       </div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
       <div className="grid md:grid-cols-3 gap-4">
-        <div className="card p-5"><p className="eyebrow">Total budget</p><p className="text-2xl font-bold mt-2">€{budget.total}</p></div>
-        <div className="card p-5"><p className="eyebrow">Estimated total</p><p className="text-2xl font-bold mt-2">€{budget.estimated}</p></div>
-        <div className="card p-5"><p className="eyebrow">Spent so far</p><p className="text-2xl font-bold mt-2">€{budget.spent}</p><p className="text-sm text-emerald-700">€{left} left · {left >= 0 && budget.spent <= budget.total ? "on track" : "over budget"}</p></div>
+        <div className="card p-5"><p className="eyebrow">Total budget</p><p className="text-2xl font-semibold text-roam-navy mt-2">€{budget.total}</p></div>
+        <div className="card p-5"><p className="eyebrow">Estimated total</p><p className="text-2xl font-semibold text-roam-navy mt-2">€{budget.estimated}</p></div>
+        <div className="card p-5"><p className="eyebrow">Spent so far</p><p className="text-2xl font-semibold text-roam-navy mt-2">€{budget.spent}</p><p className="text-sm text-emerald-700">€{left} left · {left >= 0 && budget.spent <= budget.total ? "on track" : "over budget"}</p></div>
       </div>
       <div className="grid md:grid-cols-2 gap-4">
-        <div className="card p-6"><h2 className="font-semibold mb-4">Where the money goes</h2><Donut spent={budget.spent} total={budget.total} estimated={budget.estimated} /></div>
+        <div className="card p-6"><h2 className="card-title mb-4">Where the money goes</h2><Donut spent={budget.spent} total={budget.total} estimated={budget.estimated} /></div>
         <div className="card p-6">
-          <h2 className="font-semibold mb-4">Spent by category</h2>
+          <h2 className="card-title mb-4">Spent by category</h2>
           {categoryRows.length ? <Bars rows={categoryRows} /> : <p className="text-sm text-roam-muted">No spending recorded by category yet.</p>}
           <h3 className="font-semibold mt-6 mb-2">Who spent what</h3>
           {splitRows.length ? (
@@ -188,7 +188,7 @@ export default function Budget() {
         </div>
       </div>
       <div className="card p-5">
-        <h2 className="font-semibold">Add an expense</h2>
+        <h2 className="card-title">Add an expense</h2>
         <p className="text-sm text-roam-muted mt-1">Recorded against this trip&apos;s budget{live ? "" : " — start the API to save expenses"}.</p>
         <div className="flex flex-wrap gap-2 mt-4 items-end">
           <div><label className="label">Label</label><input className="input !w-56" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Lunch in town" /></div>
@@ -201,7 +201,7 @@ export default function Budget() {
         </div>
       </div>
       <div className="card p-5">
-        <h2 className="font-semibold">Expenses</h2>
+        <h2 className="card-title">Expenses</h2>
         {expenses.length ? (
           <ul className="divide-y divide-slate-100 mt-2">
             {expenses.map((ex) => (

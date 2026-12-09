@@ -140,11 +140,11 @@ function MessagesInner() {
     }
   };
 
-  if (!active) return <div className="space-y-6"><h1 className="text-3xl font-bold">Messages</h1><p className="text-roam-muted">No conversations yet — connect with a travel buddy first.</p></div>;
+  if (!active) return <div className="space-y-6"><h1 className="page-title">Messages</h1><p className="text-roam-muted">No conversations yet — connect with a travel buddy first.</p></div>;
 
   return (
     <div className="space-y-6">
-      <div><h1 className="text-3xl font-bold">Messages</h1><p className="text-roam-muted mt-1">Private messages with connected travel buddies only.{live ? "" : " (Showing saved data — start the API for live messages.)"}</p></div>
+      <div><h1 className="page-title">Messages</h1><p className="text-roam-muted mt-1">Private messages with connected travel buddies only.{live ? "" : " (Showing saved data — start the API for live messages.)"}</p></div>
       {notice && <div className="card p-4 text-sm bg-red-50">{notice}</div>}
       <div className="grid md:grid-cols-[280px_1fr] gap-4">
         <div className="card p-3 space-y-1">
@@ -157,7 +157,7 @@ function MessagesInner() {
             <div className="flex items-center gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={active.photo} alt={active.name} className="w-10 h-10 rounded-full object-cover" />
-              <div><h2 className="font-semibold">{active.name}</h2><p className="text-xs text-roam-muted">{active.dest}{active.dates ? ` · ${active.dates}` : ""}{active.match ? ` · ${active.match}% match` : ""}</p></div>
+              <div><h2 className="card-title">{active.name}</h2><p className="text-xs text-roam-muted">{active.dest}{active.dates ? ` · ${active.dates}` : ""}{active.match ? ` · ${active.match}% match` : ""}</p></div>
             </div>
             <div className="flex gap-3 text-sm">
               <button className="text-roam-muted underline" onClick={() => setReported((c) => ({ ...c, [active.id]: true }))} disabled={!!reported[active.id]}>{reported[active.id] ? "✓ Reported" : "Report"}</button>
@@ -182,7 +182,7 @@ function MessagesInner() {
 
 export default function Messages() {
   return (
-    <Suspense fallback={<div className="space-y-6"><h1 className="text-3xl font-bold">Messages</h1><p className="text-roam-muted">Loading…</p></div>}>
+    <Suspense fallback={<div className="space-y-6"><h1 className="page-title">Messages</h1><p className="text-roam-muted">Loading…</p></div>}>
       <MessagesInner />
     </Suspense>
   );

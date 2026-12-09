@@ -106,10 +106,10 @@ export default function TripWorkspace() {
   const [comment, setComment] = useState("");
   const [comments, setComments] = useState<{ author: string; text: string; time: string }[]>(matchedSeed ? seedCommentsFor(matchedSeed) : []);
 
-  if (loading) return (<div className="card p-8 text-center"><h1 className="text-2xl font-bold">Loading trip…</h1><p className="text-roam-muted mt-2">Fetching your day-by-day plan.</p></div>);
-  if (!trip) return (<div className="card p-8 text-center border-red-200 bg-red-50"><h1 className="text-2xl font-bold text-red-800">Couldn&apos;t load this trip</h1><p className="text-red-700 mt-2">{loadError || "The ROAM API is unreachable. Try again."}</p><p className="text-sm text-roam-muted mt-2">We&apos;re not showing another trip&apos;s itinerary instead — that would be the wrong city&apos;s plan.</p><button className="btn-primary mt-4" onClick={() => window.location.reload()}>Try again</button><Link href="/trips" className="btn-ghost ml-2">Back to My Trips</Link></div>);
+  if (loading) return (<div className="card p-8 text-center"><h1 className="page-title">Loading trip…</h1><p className="text-roam-muted mt-2">Fetching your day-by-day plan.</p></div>);
+  if (!trip) return (<div className="card p-8 text-center border-red-200 bg-red-50"><h1 className="text-2xl font-semibold text-red-800">Couldn&apos;t load this trip</h1><p className="text-red-700 mt-2">{loadError || "The ROAM API is unreachable. Try again."}</p><p className="text-sm text-roam-muted mt-2">We&apos;re not showing another trip&apos;s itinerary instead — that would be the wrong city&apos;s plan.</p><button className="btn-primary mt-4" onClick={() => window.location.reload()}>Try again</button><Link href="/trips" className="btn-ghost ml-2">Back to My Trips</Link></div>);
   const days = Array.from({ length: trip.days }, (_, i) => i + 1);
-  if (deleted) return (<div className="card p-8 text-center"><h1 className="text-2xl font-bold">Trip deleted</h1><p className="text-roam-muted mt-2">“{trip.title}” and its itinerary, saved places, budget, reminders and workspace were removed.</p><Link href="/trips" className="btn-primary inline-block mt-4">Back to My Trips</Link></div>);
+  if (deleted) return (<div className="card p-8 text-center"><h1 className="page-title">Trip deleted</h1><p className="text-roam-muted mt-2">“{trip.title}” and its itinerary, saved places, budget, reminders and workspace were removed.</p><Link href="/trips" className="btn-primary inline-block mt-4">Back to My Trips</Link></div>);
 
   const addEntry = async () => {
     if (!newTitle.trim()) return;
@@ -134,7 +134,7 @@ export default function TripWorkspace() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={cover} alt={`${trip.city} cover`} className="w-full h-48 object-cover" />
         <div className="p-6 flex flex-wrap justify-between gap-3">
-          <div><h1 className="text-3xl font-bold">{trip.title}</h1><p className="text-roam-muted mt-1">{trip.city}, {trip.country} · {trip.startDate} – {trip.endDate} · {trip.days} days · {trip.travellers.join(" & ")}</p></div>
+          <div><h1 className="page-title">{trip.title}</h1><p className="text-roam-muted mt-1">{trip.city}, {trip.country} · {trip.startDate} – {trip.endDate} · {trip.days} days · {trip.travellers.join(" & ")}</p></div>
           <div className="flex gap-2"><Link href="/bookings" className="btn-ghost">Find stays &amp; flights</Link><Link href="/budget" className="btn-ghost">Budget €{trip.budgetSpent}/€{trip.budgetTotal}</Link></div>
         </div>
       </div>
@@ -144,7 +144,7 @@ export default function TripWorkspace() {
       {/* DAY-BY-DAY FIRST */}
       <section>
         <div className="flex items-center justify-between flex-wrap gap-2">
-          <h2 className="text-xl font-semibold">Day-by-day itinerary</h2>
+          <h2 className="section-title">Day-by-day itinerary</h2>
           <div className="flex gap-2"><button className={view === "day" ? "btn-primary !py-2" : "btn-ghost"} onClick={() => setView("day")}>One day</button><button className={view === "all" ? "btn-primary !py-2" : "btn-ghost"} onClick={() => setView("all")}>All days at a glance</button></div>
         </div>
         <div className="flex gap-2 mt-4 flex-wrap">
@@ -170,7 +170,7 @@ export default function TripWorkspace() {
       </section>
 
       {/* ALSO IN THIS TRIP */}
-      <h2 className="text-xl font-semibold pt-2">Also in this trip</h2>
+      <h2 className="section-title pt-2">Also in this trip</h2>
       <div className="grid md:grid-cols-2 gap-4">
         <section className="card p-5">
           <h3 className="font-semibold">People &amp; Access</h3><p className="text-sm text-roam-muted">Invite a friend or partner — Editor can change the plan, Viewer can only see it.</p>
@@ -182,7 +182,7 @@ export default function TripWorkspace() {
         <section className="card p-5">
           <h3 className="font-semibold">Local transport</h3>
           {(TRANSPORT_BY_CITY[trip.city] || []).length ? (
-            <ul className="text-sm text-slate-600 space-y-2 mt-3 list-disc pl-5">{TRANSPORT_BY_CITY[trip.city].map((t) => <li key={t}>{t}</li>)}</ul>
+            <ul className="text-sm text-roam-muted space-y-2 mt-3 list-disc pl-5">{TRANSPORT_BY_CITY[trip.city].map((t) => <li key={t}>{t}</li>)}</ul>
           ) : (
             <p className="text-sm text-roam-muted mt-3">No local transport saved for {trip.city} yet.</p>
           )}

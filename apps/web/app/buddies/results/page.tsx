@@ -98,7 +98,7 @@ function SearchResultsInner() {
 
   return (
     <div className="space-y-6">
-      <div><h1 className="text-3xl font-bold">Matching travellers</h1><p className="text-roam-muted mt-1">For {summary || "your search"} — ranked by compatibility.{live ? "" : " (Showing saved data — start the API for live matches.)"}</p></div>
+      <div><h1 className="page-title">Matching travellers</h1><p className="text-roam-muted mt-1">For {summary || "your search"} — ranked by compatibility.{live ? "" : " (Showing saved data — start the API for live matches.)"}</p></div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
       <div className="flex gap-2 items-center flex-wrap">
         <label className="label !mb-0">Sort by</label>
@@ -117,7 +117,7 @@ function SearchResultsInner() {
             <div className="flex-1"><div className="flex justify-between"><h3 className="font-semibold">{b.name}, {b.age}</h3><span className="pill !bg-emerald-100 !text-emerald-800">{b.match}% match</span></div><p className="text-sm text-roam-muted">{b.from} · {b.destination} · {b.dates}</p><p className="text-sm mt-1">{b.bio}</p><div className="flex flex-wrap gap-1 mt-2">{b.tags.map((t) => <span key={t} className="pill">{t}</span>)}</div><div className="flex gap-3 mt-2"><Link href={`/buddies/${b.id}`} className="text-sm text-roam-accent font-medium">View profile →</Link><button className="text-sm text-roam-accent font-medium" onClick={() => onInterested(b)}>{interested[b.id] ? "✓ Interested" : "Interested"}</button></div></div>
           </div>))}</div>
       ) : (
-        !loading && <div className="card p-8 text-center"><h2 className="font-semibold text-lg">No travellers match yet</h2><p className="text-roam-muted mt-2 text-sm">Nobody is looking for {summary || "this trip"} right now. Post a travel request and matched travellers will find you — you approve every connection.</p><Link href="/buddies/request" className="btn-primary inline-block mt-4">Create Travel Request</Link></div>
+        !loading && <div className="card p-8 text-center"><h2 className="card-title text-lg">No travellers match yet</h2><p className="text-roam-muted mt-2 text-sm">Nobody is looking for {summary || "this trip"} right now. Post a travel request and matched travellers will find you — you approve every connection.</p><Link href="/buddies/request" className="btn-primary inline-block mt-4">Create Travel Request</Link></div>
       )}
       <Link href="/buddies" className="text-sm text-roam-accent">← Back to Discovery</Link>
     </div>
@@ -126,7 +126,7 @@ function SearchResultsInner() {
 
 export default function SearchResults() {
   return (
-    <Suspense fallback={<div className="space-y-6"><h1 className="text-3xl font-bold">Matching travellers</h1><p className="text-roam-muted">Loading…</p></div>}>
+    <Suspense fallback={<div className="space-y-6"><h1 className="page-title">Matching travellers</h1><p className="text-roam-muted">Loading…</p></div>}>
       <SearchResultsInner />
     </Suspense>
   );

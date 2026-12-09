@@ -15,10 +15,10 @@ export default function DayTimeline({ entries, day, onEdit, onDelete }: {
           <div className="card p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-sm font-bold text-roam-navy">{e.time} <span className="pill ml-1">{e.kind}</span></p>
+                <p className="text-sm font-semibold text-roam-navy">{e.time} <span className="pill ml-1">{e.kind}</span></p>
                 <h4 className="font-semibold mt-1">{e.title}</h4>
                 {e.place && <p className="text-sm text-roam-muted">{e.place}</p>}
-                {e.notes && <p className="text-sm text-slate-600 mt-1">{e.notes}</p>}
+                {e.notes && <p className="text-sm text-roam-muted mt-1">{e.notes}</p>}
                 <p className="text-xs text-roam-muted mt-2">
                   {e.durationMin ? `${e.durationMin} min` : ""}{e.walkMin ? ` · ${e.walkMin} min walk` : ""}{e.cost !== undefined ? ` · ${e.cost === 0 ? "Free" : `€${e.cost}`}` : ""}
                 </p>

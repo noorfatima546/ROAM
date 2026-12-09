@@ -105,17 +105,17 @@ export default function Connections() {
 
   return (
     <div className="space-y-6">
-      <div><h1 className="text-3xl font-bold">My Connections</h1><p className="text-roam-muted mt-1">Connections are mutual — both sides have to say yes before messaging opens.{live ? "" : " (Showing saved data — start the API for live connections.)"}</p></div>
+      <div><h1 className="page-title">My Connections</h1><p className="text-roam-muted mt-1">Connections are mutual — both sides have to say yes before messaging opens.{live ? "" : " (Showing saved data — start the API for live connections.)"}</p></div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
       {loading && <p className="text-sm text-roam-muted">Loading connections…</p>}
       <section className="space-y-3">
-        <h2 className="font-semibold text-lg">Incoming requests <span className="pill ml-1">{incoming.length}</span></h2>
+        <h2 className="card-title text-lg">Incoming requests <span className="pill ml-1">{incoming.length}</span></h2>
         <p className="text-sm text-roam-muted -mt-2">Travellers who asked to connect with you — accept or decline each one.</p>
         {incoming.map((c) => <ConnectionCard key={c.id} c={c} />)}
         {!loading && !incoming.length && <p className="text-sm text-roam-muted">No incoming requests.</p>}
       </section>
       <section className="space-y-3">
-        <h2 className="font-semibold text-lg">Outgoing requests <span className="pill ml-1">{outgoing.length}</span></h2>
+        <h2 className="card-title text-lg">Outgoing requests <span className="pill ml-1">{outgoing.length}</span></h2>
         <p className="text-sm text-roam-muted -mt-2">Requests you sent — messaging opens once they accept.</p>
         {outgoing.map((c) => <ConnectionCard key={c.id} c={c} />)}
         {!loading && !outgoing.length && <p className="text-sm text-roam-muted">No outgoing requests.</p>}

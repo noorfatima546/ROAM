@@ -127,7 +127,7 @@ export default function Integrations() {
 
   return (
     <div className="space-y-6">
-      <div><h1 className="text-3xl font-bold">MCP Integrations</h1><p className="text-roam-muted mt-1">Connect ROAM to ChatGPT, Claude and Gemini through MCP — they can read your plans, and only change things with your approval.{live ? "" : " (Showing saved data — start the API for live connections and activity.)"}</p></div>
+      <div><h1 className="page-title">MCP Integrations</h1><p className="text-roam-muted mt-1">Connect ROAM to ChatGPT, Claude and Gemini through MCP — they can read your plans, and only change things with your approval.{live ? "" : " (Showing saved data — start the API for live connections and activity.)"}</p></div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
       <div className="card p-5"><p className="text-sm"><strong>Server URL:</strong> <code className="bg-slate-100 px-2 py-0.5 rounded">https://mcp.roam.app/v1</code></p><p className="text-sm text-roam-muted mt-2">Paste this URL into your AI assistant&apos;s MCP settings, then connect below. Booking, payments, messaging and buddy connections are <strong>never</strong> exposed via MCP — those always need you, in ROAM.</p></div>
       <div className="grid md:grid-cols-3 gap-4">
@@ -146,7 +146,7 @@ export default function Integrations() {
         })}
       </div>
       <div className="card p-6">
-        <h2 className="font-semibold">{tools.length} MCP tools</h2>
+        <h2 className="card-title">{tools.length} MCP tools</h2>
         <p className="text-xs text-roam-muted mt-1">Read tools run straight away. Write tools never execute directly — they return a proposal that needs your approval in ROAM first.</p>
         <h3 className="text-sm font-semibold mt-4">Read</h3>
         <div className="flex flex-wrap gap-2 mt-2">{readTools.map((t) => <code key={t.name} title={t.description} className="pill !py-1.5 !px-3 !font-mono">{t.name}</code>)}</div>
@@ -154,7 +154,7 @@ export default function Integrations() {
         <div className="flex flex-wrap gap-2 mt-2">{writeTools.map((t) => <code key={t.name} title={t.description} className="pill !py-1.5 !px-3 !font-mono !bg-amber-50 !text-amber-800">{t.name}</code>)}</div>
       </div>
       <div className="card p-6">
-        <h2 className="font-semibold">Try a tool</h2>
+        <h2 className="card-title">Try a tool</h2>
         <div className="flex gap-2 mt-3 flex-wrap items-end">
           <div><label className="label">Tool</label><select className="input !w-auto" value={tool} onChange={(e) => setTool(e.target.value)}>{tools.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}</select></div>
           <div className="flex-1 min-w-[220px]"><label className="label">Args (JSON) — e.g. {`{"tripId": "rome"}`} or {`{"destination": "Rome"}`}</label><input className="input font-mono" value={args} onChange={(e) => setArgs(e.target.value)} placeholder='{}' /></div>
@@ -162,7 +162,7 @@ export default function Integrations() {
         </div>
         {toolOut && <pre className="bg-slate-900 text-green-200 text-xs rounded-2xl p-4 mt-4 overflow-auto">{toolOut}</pre>}
       </div>
-      <div className="card p-6"><h2 className="font-semibold">Activity log</h2>{activity.map((l, i) => <p key={l.id || i} className="text-sm py-1.5 border-b border-slate-50 last:border-0">{l.createdAt ? `${fmtTime(l.createdAt)} — ` : ""}{l.tool} — {l.status}{l.detail ? ` — ${l.detail}` : ""}</p>)}{!activity.length && <p className="text-sm text-roam-muted mt-2">No MCP activity yet.</p>}</div>
+      <div className="card p-6"><h2 className="card-title">Activity log</h2>{activity.map((l, i) => <p key={l.id || i} className="text-sm py-1.5 border-b border-slate-50 last:border-0">{l.createdAt ? `${fmtTime(l.createdAt)} — ` : ""}{l.tool} — {l.status}{l.detail ? ` — ${l.detail}` : ""}</p>)}{!activity.length && <p className="text-sm text-roam-muted mt-2">No MCP activity yet.</p>}</div>
     </div>
   );
 }

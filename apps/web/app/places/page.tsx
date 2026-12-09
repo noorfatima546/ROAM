@@ -106,13 +106,13 @@ export default function SavedPlaces() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div><h1 className="text-3xl font-bold">Saved Places</h1><p className="text-roam-muted mt-1">Every place you saved — with a photo, and one tap to add it to an itinerary.{live ? "" : " (Showing saved data — start the API for live places.)"}</p></div>
+        <div><h1 className="page-title">Saved Places</h1><p className="text-roam-muted mt-1">Every place you saved — with a photo, and one tap to add it to an itinerary.{live ? "" : " (Showing saved data — start the API for live places.)"}</p></div>
         <button className="btn-primary" onClick={() => setShowForm(!showForm)}>{showForm ? "Close" : "+ Add a place"}</button>
       </div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
       {showForm && (
         <div className="card p-5 space-y-3">
-          <h2 className="font-semibold">Add a saved place</h2>
+          <h2 className="card-title">Add a saved place</h2>
           <div className="grid md:grid-cols-2 gap-3">
             <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Place name" />
             <input className="input" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder="City" />

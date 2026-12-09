@@ -159,7 +159,7 @@ export default function BuddyProfile() {
   if (blocked) return (
     <div className="space-y-6 max-w-3xl">
       <Link href="/buddies" className="text-sm text-roam-accent">← Back to Discovery</Link>
-      <div className="card p-8 text-center"><h1 className="text-2xl font-bold">Traveller blocked</h1><p className="text-roam-muted mt-2">You won&apos;t see {b.name} in Discovery, and they can&apos;t contact you.</p>
+      <div className="card p-8 text-center"><h1 className="page-title">Traveller blocked</h1><p className="text-roam-muted mt-2">You won&apos;t see {b.name} in Discovery, and they can&apos;t contact you.</p>
         <div className="flex gap-2 justify-center mt-4">
           <button className="btn-primary" disabled={blockBusy || !live} onClick={() => onUnblock(b.id, b.name)}>Unblock {b.name}</button>
           <Link href="/buddies" className="btn-ghost">Back to Discovery</Link>
@@ -176,14 +176,14 @@ export default function BuddyProfile() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={b.photo} alt={b.name} className="w-full h-56 object-cover" />
         <div className="p-6">
-          <div className="flex justify-between flex-wrap gap-2"><h1 className="text-2xl font-bold">{b.name}, {b.age}</h1><span className="pill !bg-emerald-100 !text-emerald-800 !py-1.5 !px-3">{b.match}% compatibility</span></div>
+          <div className="flex justify-between flex-wrap gap-2"><h1 className="page-title">{b.name}, {b.age}</h1><span className="pill !bg-emerald-100 !text-emerald-800 !py-1.5 !px-3">{b.match}% compatibility</span></div>
           <p className="text-roam-muted">{b.from}{b.trips ? ` · ${b.trips} trips` : ""}{b.rating ? ` · ★ ${b.rating}` : ""} · Verified traveller{live ? "" : " · (showing saved data — start the API for the live profile)"}</p>
           {loading && <p className="text-sm text-roam-muted mt-2">Loading profile…</p>}
           <p className="mt-3">{b.bio}</p>
           <div className="flex flex-wrap gap-1.5 mt-3">{b.tags.map((t) => <span key={t} className="pill">{t}</span>)}</div>
           <div className="grid md:grid-cols-2 gap-4 mt-5">
-            <div className="bg-slate-50 rounded-2xl p-4"><h3 className="font-semibold text-sm">Travel style</h3><p className="text-sm text-slate-600 mt-1">Relaxed pace, one big sight a day, local food over fine dining. Early-ish mornings, slow evenings.</p></div>
-            <div className="bg-slate-50 rounded-2xl p-4"><h3 className="font-semibold text-sm">Looking for</h3><p className="text-sm text-slate-600 mt-1">{b.destination} · {b.dates || (b.startDate ? `${fmtDate(b.startDate)} – ${fmtDate(b.endDate)}` : "")} · share a day plan, a meal, or the whole trip.</p></div>
+            <div className="bg-slate-50 rounded-2xl p-4"><h3 className="font-semibold text-sm">Travel style</h3><p className="text-sm text-roam-muted mt-1">Relaxed pace, one big sight a day, local food over fine dining. Early-ish mornings, slow evenings.</p></div>
+            <div className="bg-slate-50 rounded-2xl p-4"><h3 className="font-semibold text-sm">Looking for</h3><p className="text-sm text-roam-muted mt-1">{b.destination} · {b.dates || (b.startDate ? `${fmtDate(b.startDate)} – ${fmtDate(b.endDate)}` : "")} · share a day plan, a meal, or the whole trip.</p></div>
           </div>
           <div className="bg-slate-50 rounded-2xl p-4 mt-4">
             <h3 className="font-semibold text-sm">Why this match</h3>
@@ -196,7 +196,7 @@ export default function BuddyProfile() {
                 </div>))}
               </div>
             ) : (
-              <p className="text-sm text-slate-600 mt-2">Heading to {b.destination}{b.dates ? ` · ${b.dates}` : ""}{b.tags.length ? ` · into ${b.tags.join(", ")}` : ""}. Overall compatibility {b.match}%.</p>
+              <p className="text-sm text-roam-muted mt-2">Heading to {b.destination}{b.dates ? ` · ${b.dates}` : ""}{b.tags.length ? ` · into ${b.tags.join(", ")}` : ""}. Overall compatibility {b.match}%.</p>
             )}
           </div>
           <div className="flex gap-2 mt-6 flex-wrap">
@@ -224,7 +224,7 @@ export default function BuddyProfile() {
         </div>
       </div>
       <div className="card p-6">
-        <h2 className="font-semibold">Safety &amp; Privacy — Blocked travellers</h2>
+        <h2 className="card-title">Safety &amp; Privacy — Blocked travellers</h2>
         <p className="text-sm text-roam-muted mt-1">Blocked travellers can&apos;t see you in Discovery or message you.</p>
         {live && blockedList.length > 0 ? (
           <ul className="divide-y divide-slate-100 mt-3">

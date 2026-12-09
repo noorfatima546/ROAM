@@ -80,7 +80,7 @@ export default function Bookings() {
 
   return (
     <div className="space-y-6">
-      <div><h1 className="text-3xl font-bold">Bookings</h1><p className="text-roam-muted mt-1">Stays via Booking.com and flights via Skyscanner — everything in ROAM, without fake prices.{live ? "" : " (Showing saved data — start the API for live searches.)"}</p></div>
+      <div><h1 className="page-title">Bookings</h1><p className="text-roam-muted mt-1">Stays via Booking.com and flights via Skyscanner — everything in ROAM, without fake prices.{live ? "" : " (Showing saved data — start the API for live searches.)"}</p></div>
       <div className="card p-5 bg-amber-50 border-amber-100"><p className="text-sm"><strong>Live prices and payment happen on Booking.com / Skyscanner</strong> — ROAM never shows fake prices. You&apos;ll be taken to their site to see real availability and pay.</p></div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
       <div className="flex gap-2"><button className={kind === "stays" ? "btn-primary" : "btn-ghost"} onClick={() => { setKind("stays"); setResult(null); }}>Stays · Booking.com</button><button className={kind === "flights" ? "btn-primary" : "btn-ghost"} onClick={() => { setKind("flights"); setResult(null); }}>Flights · Skyscanner</button></div>
@@ -106,7 +106,7 @@ export default function Bookings() {
         )}
       </div>
       <div className="card p-5">
-        <h2 className="font-semibold">Saved searches {live ? <span className="pill ml-1">Live</span> : <span className="pill ml-1">Saved data</span>}</h2>
+        <h2 className="card-title">Saved searches {live ? <span className="pill ml-1">Live</span> : <span className="pill ml-1">Saved data</span>}</h2>
         {loading ? <p className="text-sm text-roam-muted py-2">Loading saved searches…</p> : saved.length === 0 ? <p className="text-sm text-roam-muted py-2">No saved searches yet — run a search above and it will be saved here.</p> : saved.map((s) => (
           <div key={s.id} className="flex items-center justify-between gap-3 flex-wrap py-2 border-b border-slate-50 last:border-0">
             <p className="text-sm"><strong>{s.destination}</strong> · {fmtRange(s.checkIn, s.checkOut)} · {s.adults} {s.adults === 1 ? "guest" : "guests"} <span className="pill ml-1">{s.type === "stays" ? "Stays" : "Flights"}</span></p>

@@ -107,7 +107,7 @@ export default function CalendarPage() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center flex-wrap gap-2">
-        <div><h1 className="text-3xl font-bold">Calendar</h1><p className="text-roam-muted mt-1">Trips, day plans and reminders — in one month view.{live ? "" : " (Showing saved data — start the API for the live calendar.)"}</p></div>
+        <div><h1 className="page-title">Calendar</h1><p className="text-roam-muted mt-1">Trips, day plans and reminders — in one month view.{live ? "" : " (Showing saved data — start the API for the live calendar.)"}</p></div>
         <div className="flex items-center gap-2">
           <button className="btn-ghost !py-2" onClick={() => goMonth(-1)}>← Prev</button>
           <span className="pill !py-2 !px-3">{monthLabel(month)}</span>
@@ -132,7 +132,7 @@ export default function CalendarPage() {
       )}
       <div className="grid md:grid-cols-2 gap-4">
         <div className="card p-5">
-          <h2 className="font-semibold">{selectedLabel}</h2>
+          <h2 className="card-title">{selectedLabel}</h2>
           {selectedTrips.length === 0 && selectedEntries.length === 0 && selectedReminders.length === 0 && <p className="text-sm text-roam-muted mt-2">Nothing planned this day.</p>}
           {selectedTrips.map((t) => (
             <p key={t.id} className="text-sm mt-2"><span className="pill mr-2">Trip</span><strong>{t.title}</strong> · {t.city} <Link href={`/trips/${t.id}`} className="text-roam-accent font-medium ml-1">Open trip →</Link></p>
@@ -141,7 +141,7 @@ export default function CalendarPage() {
           {selectedReminders.length > 0 && <div className="mt-3"><p className="text-xs font-semibold uppercase tracking-wide text-roam-muted">Reminders due</p>{selectedReminders.map((r) => <p key={r.id} className="text-sm py-1">{r.title} <span className="text-roam-muted">· due {r.dueDate}</span></p>)}</div>}
         </div>
         <div className="card p-5">
-          <h2 className="font-semibold">Coming up</h2>
+          <h2 className="card-title">Coming up</h2>
           {comingUp.length === 0 ? <p className="text-sm text-roam-muted mt-2">Nothing coming up from {selected}.</p> : comingUp.map((c) => (
             <p key={c.id} className="text-sm py-1.5 border-b border-slate-50 last:border-0"><span className="pill mr-2">{c.kind}</span>{c.label} <span className="text-roam-muted">· {c.date}</span></p>
           ))}

@@ -93,7 +93,7 @@ export default function Discovery() {
 
   return (
     <div className="space-y-6">
-      <div><p className="eyebrow">Travel Buddies · not a dating app</p><h1 className="text-3xl font-bold">Find a travel buddy</h1><p className="text-roam-muted mt-1">Solo travellers looking to share a day, a walk, or a whole trip. Nothing is sent without your approval.{live ? "" : " (Showing saved data — start the API for live travellers.)"}</p></div>
+      <div><p className="eyebrow">Travel Buddies · not a dating app</p><h1 className="page-title">Find a travel buddy</h1><p className="text-roam-muted mt-1">Solo travellers looking to share a day, a walk, or a whole trip. Nothing is sent without your approval.{live ? "" : " (Showing saved data — start the API for live travellers.)"}</p></div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
       <div className="card p-4 space-y-3">
         <div className="flex gap-2 flex-wrap">

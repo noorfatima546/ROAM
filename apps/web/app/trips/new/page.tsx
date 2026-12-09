@@ -91,7 +91,7 @@ export default function CreateTrip() {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div><p className="eyebrow">Create trip</p><h1 className="text-3xl font-bold mt-1">Plan with ROAM AI</h1><p className="text-roam-muted mt-1">ROAM asks your preferences <strong>first</strong> — then suggests places and builds your day-by-day plan.</p></div>
+      <div><p className="eyebrow">Create trip</p><h1 className="page-title mt-1">Plan with ROAM AI</h1><p className="text-roam-muted mt-1">ROAM asks your preferences <strong>first</strong> — then suggests places and builds your day-by-day plan.</p></div>
       <div className="flex gap-2">{[1, 2, 3].map((s) => <span key={s} className={`pill !py-1.5 !px-3 ${step >= s ? "!bg-roam-navy !text-white" : ""}`}>Step {s} · {s === 1 ? "Where & when" : s === 2 ? "Your preferences" : "Review AI plan"}</span>)}</div>
 
       {error && (
@@ -140,7 +140,7 @@ export default function CreateTrip() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={coverFor(city)} alt={`${city} cover`} className="w-full h-44 object-cover" />
             <div className="p-6">
-              <h2 className="text-xl font-semibold">{city} — AI-suggested plan</h2>
+              <h2 className="section-title">{city} — AI-suggested plan</h2>
               <p className="text-sm text-roam-muted mt-1">{start} – {end} · {pace} pace · €{budgetDay}/day · {interests.join(", ")}</p>
               <h3 className="font-semibold mt-5 mb-2">Suggested places</h3>
               <div className="flex flex-wrap gap-2">{(plan.places || []).map((p: any, i: number) => <span key={i} className="pill !py-1.5 !px-3">{p.name} · {p.category}{p.cost !== undefined ? ` · €${p.cost}` : ""}</span>)}</div>
@@ -148,7 +148,7 @@ export default function CreateTrip() {
               {(plan.days || []).map((d: any) => (
                 <div key={d.day} className="border-l-2 border-slate-200 ml-2 pl-4 space-y-2 mt-2">
                   <p className="text-sm font-semibold">Day {d.day}</p>
-                  {(d.entries || []).map((e: any, i: number) => <p key={i} className="text-sm text-slate-600">{e.time} — {e.title} <span className="text-roam-muted">({e.kind}{e.cost !== undefined ? ` · €${e.cost}` : ""})</span></p>)}
+                  {(d.entries || []).map((e: any, i: number) => <p key={i} className="text-sm text-roam-muted">{e.time} — {e.title} <span className="text-roam-muted">({e.kind}{e.cost !== undefined ? ` · €${e.cost}` : ""})</span></p>)}
                 </div>
               ))}
               <div className="flex gap-2 mt-6">

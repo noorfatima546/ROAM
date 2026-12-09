@@ -134,7 +134,7 @@ export default function Reminders() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-start flex-wrap gap-2"><div><h1 className="text-3xl font-bold">Reminders</h1><p className="text-roam-muted mt-1">Grouped by when they&apos;re due — with lead times, so nothing sneaks up on you.{live ? "" : " (Showing saved data — start the API for live reminders.)"}</p></div><button className="btn-ghost" onClick={exportIcs}>Export .ics ↓</button></div>
+      <div className="flex justify-between items-start flex-wrap gap-2"><div><h1 className="page-title">Reminders</h1><p className="text-roam-muted mt-1">Grouped by when they&apos;re due — with lead times, so nothing sneaks up on you.{live ? "" : " (Showing saved data — start the API for live reminders.)"}</p></div><button className="btn-ghost" onClick={exportIcs}>Export .ics ↓</button></div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
       <div className="card p-4 flex gap-2 flex-wrap items-end">
         <div className="flex-1 min-w-[200px]"><label className="label">New reminder</label><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New reminder — e.g. Book airport transfer" /></div>
@@ -152,7 +152,7 @@ export default function Reminders() {
         {loading && <span className="text-sm text-roam-muted">Loading reminders…</span>}
       </div>
       {GROUPS.map((g) => (
-        <section key={g}><h2 className="font-semibold mb-2">{g} <span className="pill ml-1">{visible.filter((i) => groupOf(i) === g).length}</span></h2>
+        <section key={g}><h2 className="section-title mb-2">{g} <span className="pill ml-1">{visible.filter((i) => groupOf(i) === g).length}</span></h2>
           <div className="space-y-2">{visible.filter((i) => groupOf(i) === g).map((i) => (
             <div key={i.id} className="card p-4 flex items-center justify-between gap-3 flex-wrap">
               <div><p className="font-medium">{i.title}</p><p className="text-sm text-roam-muted">{i.tripTitle} · due {i.dueDate} · lead time: {leadLabel(i.leadDays)}{i.category && i.category !== "general" ? ` · ${i.category}` : ""}</p></div>

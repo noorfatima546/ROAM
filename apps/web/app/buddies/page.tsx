@@ -97,7 +97,7 @@ export default function Discovery() {
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
       <div className="card p-4 space-y-3">
         <div className="flex gap-2 flex-wrap">
-          <input className="input !w-auto flex-1" placeholder="Search by name, place or interest…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input !w-auto flex-1 min-w-0" placeholder="Search by name, place or interest…" value={q} onChange={(e) => setQ(e.target.value)} />
           <select className="input !w-auto" value={dest} onChange={(e) => setDest(e.target.value)}><option>All</option>{destinations.map((d) => <option key={d}>{d}</option>)}</select>
           <input type="date" className="input !w-auto" aria-label="From date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
           <input type="date" className="input !w-auto" aria-label="To date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
@@ -113,7 +113,7 @@ export default function Discovery() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={b.photo} alt={b.name} className="w-full h-40 object-cover" />
             <div className="p-4">
-              <div className="flex justify-between"><h3 className="font-semibold">{b.name}, {b.age}</h3><span className="pill !bg-emerald-100 !text-emerald-800">{b.match}% match</span></div>
+              <div className="flex justify-between gap-2"><h3 className="font-semibold min-w-0">{b.name}, {b.age}</h3><span className="pill shrink-0 !bg-emerald-100 !text-emerald-800">{b.match}% match</span></div>
               <p className="text-xs text-roam-muted">{b.from}{b.trips ? ` · ${b.trips} trips` : ""}{b.rating ? ` · ★ ${b.rating}` : ""}</p>
               <p className="text-sm mt-2">{b.bio}</p>
               <p className="text-xs text-roam-muted mt-2">→ {b.destination} · {b.dates}</p>

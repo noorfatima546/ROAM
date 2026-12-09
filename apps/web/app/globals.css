@@ -17,6 +17,9 @@
     font-size: 15px;
     font-weight: 400;
     line-height: 1.55;
+    /* No horizontal page scroll on small screens — a stray wide element
+       must clip instead of pushing the whole page sideways. */
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -31,7 +34,7 @@
 a { color: inherit; }
 
 /* Shared type classes — every page uses these, so headings stay in sync. */
-.page-title { @apply text-[30px] leading-[1.2] font-semibold text-roam-navy tracking-[-0.01em]; }
+.page-title { @apply text-[26px] sm:text-[30px] leading-[1.2] font-semibold text-roam-navy tracking-[-0.01em]; }
 .section-title { @apply text-xl leading-snug font-semibold text-roam-navy; }
 .card-title { @apply text-base font-semibold text-roam-navy; }
 .page-subtitle { @apply text-roam-muted mt-1; }

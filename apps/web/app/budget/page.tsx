@@ -213,12 +213,12 @@ export default function Budget() {
         <h2 className="card-title">Add an expense</h2>
         <p className="text-sm text-roam-muted mt-1">Recorded against this trip&apos;s budget{live ? "" : " — start the API to save expenses"}.</p>
         <div className="flex flex-wrap gap-2 mt-4 items-end">
-          <div><label className="label">Label</label><input className="input !w-56" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Lunch in town" /></div>
-          <div><label className="label">Amount (€)</label><input type="number" min="0" step="0.01" className="input !w-32" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="25" /></div>
+          <div><label className="label">Label</label><input className="input w-full sm:!w-56" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Lunch in town" /></div>
+          <div><label className="label">Amount (€)</label><input type="number" min="0" step="0.01" className="input w-full sm:!w-32" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="25" /></div>
           <div><label className="label">Category</label><select className="input !w-auto" value={category} onChange={(e) => setCategory(e.target.value as (typeof EXPENSE_CATEGORIES)[number])}>{EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{catLabel(c)}</option>)}</select></div>
           <div><label className="label">Paid by</label><select className="input !w-auto" value={payer} onChange={(e) => setPayer(e.target.value)}>{payers.map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
           <div><label className="label">Date</label><input type="date" className="input !w-auto" value={date} onChange={(e) => setDate(e.target.value)} /></div>
-          <div><label className="label">Note</label><input className="input !w-40" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" /></div>
+          <div><label className="label">Note</label><input className="input w-full sm:!w-40" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" /></div>
           <button className="btn-primary" disabled={busy || !live} onClick={onAddExpense}>{busy ? "Saving…" : "Add expense"}</button>
         </div>
       </div>

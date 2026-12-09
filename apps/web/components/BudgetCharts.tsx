@@ -4,7 +4,7 @@ export function Donut({ spent, total, estimated }: { spent: number; total: numbe
   const pct = total ? Math.min(1, spent / total) : 0;
   const r = 70, c = 2 * Math.PI * r;
   return (
-    <div className="flex items-center gap-6">
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
       <svg width="180" height="180" viewBox="0 0 180 180" role="img" aria-label={`€${spent} of €${total} spent`}>
         <circle cx="90" cy="90" r={r} fill="none" stroke="#EEF2F7" strokeWidth="18" />
         <circle cx="90" cy="90" r={r} fill="none" stroke="#5478A5" strokeWidth="18" strokeDasharray={`${c * pct} ${c}`} strokeLinecap="round" transform="rotate(-90 90 90)" />

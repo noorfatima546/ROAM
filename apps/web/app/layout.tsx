@@ -23,10 +23,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body className={inter.variable}>
-        <div className="flex min-h-screen">
+        <div className="flex min-h-screen overflow-x-clip">
           <Sidebar />
-          <main className="flex-1 min-w-0 ml-[240px]">
-            <div className="max-w-[1100px] mx-auto px-6 lg:px-10 py-8">{children}</div>
+          {/* Mobile: full-width content under the 56px top bar, above the
+              bottom nav. Desktop: 240px sidebar margin as before. */}
+          <main className="flex-1 min-w-0 ml-0 lg:ml-[240px] pt-14 lg:pt-0">
+            <div className="max-w-[1100px] mx-auto px-4 sm:px-6 lg:px-10 pt-5 pb-24 lg:pt-8 lg:pb-8">{children}</div>
           </main>
         </div>
       </body>

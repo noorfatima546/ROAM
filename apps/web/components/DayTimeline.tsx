@@ -14,7 +14,7 @@ export default function DayTimeline({ entries, day, onEdit, onDelete }: {
           <span className="absolute -left-[9px] top-1 w-4 h-4 rounded-full bg-roam-accent border-2 border-white shadow" />
           <div className="card p-4">
             <div className="flex items-start justify-between gap-3">
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-roam-navy">{e.time} <span className="pill ml-1">{e.kind}</span></p>
                 <h4 className="font-semibold mt-1">{e.title}</h4>
                 {e.place && <p className="text-sm text-roam-muted">{e.place}</p>}

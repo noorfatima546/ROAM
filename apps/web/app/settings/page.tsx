@@ -183,7 +183,7 @@ export default function Settings() {
         <div><label className="label">Name</label><input className="input" value={profile.name} onChange={set("name")} /></div>
         <div><label className="label">Email</label><input type="email" className="input" value={profile.email} onChange={set("email")} /></div>
         <div><label className="label">Home city</label><input className="input" value={profile.homeCity} onChange={set("homeCity")} placeholder="London" /></div>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div><label className="label">Currency</label>
             <select className="input" value={profile.currency} onChange={set("currency")}>
               {["EUR", "GBP", "USD", "PKR", "INR"].map((c) => <option key={c} value={c}>{c}</option>)}
@@ -200,7 +200,7 @@ export default function Settings() {
             </select>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div><label className="label">Pace</label>
             <select className="input" value={profile.pace} onChange={set("pace")}>
               {["Slow", "Relaxed", "Moderate", "Fast"].map((p) => <option key={p} value={p}>{p}</option>)}

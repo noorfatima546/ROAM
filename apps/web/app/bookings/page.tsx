@@ -83,7 +83,7 @@ export default function Bookings() {
       <div><h1 className="page-title">Bookings</h1><p className="text-roam-muted mt-1">Stays via Booking.com and flights via Skyscanner — everything in ROAM, without fake prices.{live ? "" : " (Showing saved data — start the API for live searches.)"}</p></div>
       <div className="card p-5 bg-amber-50 border-amber-100"><p className="text-sm"><strong>Live prices and payment happen on Booking.com / Skyscanner</strong> — ROAM never shows fake prices. You&apos;ll be taken to their site to see real availability and pay.</p></div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
-      <div className="flex gap-2"><button className={kind === "stays" ? "btn-primary" : "btn-ghost"} onClick={() => { setKind("stays"); setResult(null); }}>Stays · Booking.com</button><button className={kind === "flights" ? "btn-primary" : "btn-ghost"} onClick={() => { setKind("flights"); setResult(null); }}>Flights · Skyscanner</button></div>
+      <div className="flex flex-wrap gap-2"><button className={kind === "stays" ? "btn-primary" : "btn-ghost"} onClick={() => { setKind("stays"); setResult(null); }}>Stays · Booking.com</button><button className={kind === "flights" ? "btn-primary" : "btn-ghost"} onClick={() => { setKind("flights"); setResult(null); }}>Flights · Skyscanner</button></div>
       <div className="card p-6 space-y-4">
         <div className="grid md:grid-cols-4 gap-3">
           <div><label className="label">{kind === "stays" ? "City" : "Destination"}</label><input className="input" value={city} onChange={(e) => setCity(e.target.value)} /></div>

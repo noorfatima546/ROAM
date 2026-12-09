@@ -51,7 +51,7 @@ export default function PlaceCard({ place, trips, onAddToItinerary }: {
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={place.image} alt={place.name} className="w-full h-36 object-cover" />
       <div className="p-4">
-        <div className="flex justify-between gap-2"><h3 className="font-semibold">{place.name}</h3>{place.rating > 0 ? <span className="text-sm">★ {place.rating}</span> : <span className="text-xs text-roam-muted">New</span>}</div>
+        <div className="flex justify-between gap-2"><h3 className="font-semibold min-w-0 truncate">{place.name}</h3>{place.rating > 0 ? <span className="text-sm shrink-0">★ {place.rating}</span> : <span className="text-xs text-roam-muted shrink-0">New</span>}</div>
         <p className="text-sm text-roam-muted">{place.city} · {place.category} · {place.price}</p>
         {place.address && <p className="text-xs text-roam-muted mt-1">{place.address}</p>}
         <div className="flex flex-wrap gap-1.5 mt-2">{place.tags.map((t) => <span key={t} className="pill">{t}</span>)}</div>

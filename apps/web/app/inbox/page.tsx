@@ -167,7 +167,7 @@ export default function Inbox() {
       <div className="grid md:grid-cols-3 gap-4">{steps.map((s) => <div key={s.n} className="card p-5"><span className="w-8 h-8 rounded-full bg-roam-navy text-white flex items-center justify-center font-semibold">{s.n}</span><h3 className="font-semibold mt-3">{s.title}</h3><p className="text-sm text-roam-muted mt-1">{s.text}</p></div>)}</div>
       <div className="card p-5">
         <label className="label">Step 1 — Drop it in</label>
-        <div className="flex gap-2"><input className="input" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") onAdd(); }} placeholder="Paste an Instagram link, or type a note…" /><button className="btn-primary" onClick={onAdd}>Add to inbox</button></div>
+        <div className="flex gap-2"><input className="input min-w-0 flex-1" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") onAdd(); }} placeholder="Paste an Instagram link, or type a note…" /><button className="btn-primary shrink-0" onClick={onAdd}>Add to inbox</button></div>
         <p className="text-xs text-roam-muted mt-2">Tip: an Instagram link alone doesn&apos;t include the place name — paste the link, then type the place name and city after it (e.g. &ldquo;Roscioli in Rome&rdquo;) and AI can fill in the rest. Screenshots can&apos;t be read yet — please type the details.</p>
         {notice && <p className="text-sm text-emerald-700 mt-2">{notice}</p>}
         {!live && !loading && <p className="text-sm mt-2"><Link href="/login" className="font-medium underline">Sign in</Link> to save finds to your live inbox.</p>}
@@ -180,7 +180,7 @@ export default function Inbox() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={i.image} alt={i.title} className="w-full h-36 object-cover" />
             <div className="p-4">
-              <div className="flex justify-between gap-2"><h3 className="font-semibold">{i.title}</h3><span className={`pill ${i.status === "Saved" ? "!bg-emerald-100 !text-emerald-800" : "!bg-amber-100 !text-amber-800"}`}>{i.status}</span></div>
+              <div className="flex justify-between gap-2"><h3 className="font-semibold min-w-0">{i.title}</h3><span className={`pill shrink-0 ${i.status === "Saved" ? "!bg-emerald-100 !text-emerald-800" : "!bg-amber-100 !text-amber-800"}`}>{i.status}</span></div>
               <p className="text-xs text-roam-muted mt-1">{i.source} · {i.category}</p>
               <p className="text-sm text-roam-muted mt-2">{i.detail}</p>
               {i.status === "Needs review" ? (

@@ -17,11 +17,11 @@ export default function TripCard({ trip, onDelete }: { trip: Trip; onDelete?: (i
       </Link>
       <div className="p-4">
         <div className="flex items-start justify-between gap-2">
-          <Link href={`/trips/${trip.id}`}>
+          <Link href={`/trips/${trip.id}`} className="min-w-0">
             <h3 className="font-semibold text-roam-navy">{trip.title}</h3>
             <p className="text-sm text-roam-muted">{trip.city}, {trip.country} · {trip.days} days · {trip.startDate} – {trip.endDate}</p>
           </Link>
-          <div className="relative">
+          <div className="relative shrink-0">
             <button aria-label="Trip options" onClick={() => setMenu(!menu)} className="btn-ghost !px-3 !py-1">…</button>
             {menu && (
               <div className="absolute right-0 mt-2 w-44 bg-white rounded-2xl shadow-card border border-slate-100 p-1 z-20">

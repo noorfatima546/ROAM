@@ -72,7 +72,7 @@ export default function Overview() {
         <div className="card p-5"><p className="eyebrow">Next reminder</p><p className="font-semibold mt-2">{reminder.title}</p><p className="text-sm text-roam-muted">{reminder.trip}{reminder.status ? ` · ${reminder.status}` : ""}</p><Link href="/reminders" className="text-sm text-roam-accent font-medium inline-block mt-3">See reminders →</Link></div>
         <div className="card p-5"><p className="eyebrow">AI draft</p><p className="font-semibold mt-2">Plan a new trip with ROAM AI</p><p className="text-sm text-roam-muted">ROAM AI asks your preferences first, then drafts the plan.</p><Link href="/trips/new" className="text-sm text-roam-accent font-medium inline-block mt-3">Create a trip →</Link></div>
       </div>
-      <div className="flex items-center justify-between"><h2 className="section-title">Your trips</h2><Link href="/trips" className="text-sm text-roam-accent font-medium">View all →</Link></div>
+      <div className="flex items-center justify-between flex-wrap gap-2"><h2 className="section-title">Your trips</h2><Link href="/trips" className="text-sm text-roam-accent font-medium">View all →</Link></div>
       {loading ? (
         <div className="card p-8 text-center text-roam-muted">Loading your trips…</div>
       ) : (

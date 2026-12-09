@@ -102,7 +102,7 @@ export default function CreateTrip() {
   return (
     <div className="space-y-6 max-w-3xl">
       <div><p className="eyebrow">Create trip</p><h1 className="page-title mt-1">Plan with ROAM AI</h1><p className="text-roam-muted mt-1">ROAM asks your preferences <strong>first</strong> — then suggests places and builds your day-by-day plan.</p></div>
-      <div className="flex gap-2">{[1, 2, 3].map((s) => <span key={s} className={`pill !py-1.5 !px-3 ${step >= s ? "!bg-roam-navy !text-white" : ""}`}>Step {s} · {s === 1 ? "Where & when" : s === 2 ? "Your preferences" : "Review AI plan"}</span>)}</div>
+      <div className="flex flex-wrap gap-2">{[1, 2, 3].map((s) => <span key={s} className={`pill !py-1.5 !px-3 ${step >= s ? "!bg-roam-navy !text-white" : ""}`}>Step {s} · {s === 1 ? "Where & when" : s === 2 ? "Your preferences" : "Review AI plan"}</span>)}</div>
 
       {error && (
         <div className="card p-5 border-red-200 bg-red-50">
@@ -118,7 +118,7 @@ export default function CreateTrip() {
       {step === 1 && (
         <div className="card p-6 space-y-4">
           <div><label className="label">Where to?</label><input className="input" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Rome, Lisbon, Kyoto…" /></div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label className="label">Start date</label><input type="date" className="input" value={start} onChange={(e) => setStart(e.target.value)} /></div>
             <div><label className="label">End date</label><input type="date" className="input" value={end} onChange={(e) => setEnd(e.target.value)} /></div>
           </div>
@@ -132,7 +132,7 @@ export default function CreateTrip() {
           <p className="text-sm text-roam-muted">ROAM AI asks first — so the plan fits you, not a generic template.</p>
           <div><label className="label">Pace</label><div className="flex gap-2">{["Slow", "Relaxed", "Packed"].map((p) => <button key={p} onClick={() => setPace(p)} className={pace === p ? "btn-primary !py-2" : "btn-ghost"}>{p}</button>)}</div></div>
           <div><label className="label">Interests — pick at least 2</label><div className="flex flex-wrap gap-2">{INTERESTS.map((i) => <button key={i} onClick={() => toggle(i)} className={interests.includes(i) ? "btn-primary !py-1.5 !px-3" : "btn-ghost !py-1.5 !px-3"}>{i}</button>)}</div>{interests.length < 2 && <p className="text-xs text-amber-700 mt-2">Pick at least 2 interests so AI can suggest the right places.</p>}</div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="label">Total trip budget (€) — whole trip, including flights + hotel</label>
               <input className="input" value={budgetTotal} onChange={(e) => setBudgetTotal(e.target.value)} placeholder="e.g. 800" />
@@ -144,7 +144,7 @@ export default function CreateTrip() {
           </div>
           <div><label className="label">Must-dos</label><input className="input" value={mustDos} onChange={(e) => setMustDos(e.target.value)} placeholder={mustDoPlaceholder} /></div>
           <div><label className="label">Things to avoid</label><input className="input" value={avoid} onChange={(e) => setAvoid(e.target.value)} placeholder="Crowds, long queues…" /></div>
-          <div className="flex gap-2"><button className="btn-ghost" onClick={() => setStep(1)}>← Back</button><button className="btn-primary" disabled={interests.length < 2 || loading} onClick={runAi}>{loading ? "ROAM AI is building your plan…" : "Ask ROAM AI to build my plan →"}</button></div>
+          <div className="flex flex-wrap gap-2"><button className="btn-ghost" onClick={() => setStep(1)}>← Back</button><button className="btn-primary" disabled={interests.length < 2 || loading} onClick={runAi}>{loading ? "ROAM AI is building your plan…" : "Ask ROAM AI to build my plan →"}</button></div>
         </div>
       )}
 
@@ -176,7 +176,7 @@ export default function CreateTrip() {
                   {(d.entries || []).map((e: any, i: number) => <p key={i} className="text-sm text-roam-muted">{e.time} — {e.title} <span className="text-roam-muted">({e.kind}{e.cost !== undefined ? ` · €${e.cost}` : ""})</span></p>)}
                 </div>
               ))}
-              <div className="flex gap-2 mt-6">
+              <div className="flex flex-wrap gap-2 mt-6">
                 <button className="btn-ghost" onClick={runAi} disabled={loading}>{loading ? "Regenerating…" : "Regenerate"}</button>
                 <button className="btn-ghost" onClick={() => setStep(2)}>Edit preferences</button>
                 <button className="btn-primary" disabled={loading} onClick={async () => {

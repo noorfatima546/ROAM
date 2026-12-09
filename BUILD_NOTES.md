@@ -443,3 +443,48 @@ cover, and Create Trip still had Rome defaults. Root causes:
   budget for seeded Rome → total €800, per-day €160, estimate present.
   The live Gemini path (prompt-level budget behaviour) was NOT tested with
   a real key in this VM.
+
+## Mobile view fix (9 Dec 2026)
+- **Diagnosis (measured at 390px in a real Chromium, Playwright):** the
+  desktop-first layout was the whole problem — a fixed 240px sidebar plus
+  `main ml-[240px]` left only a 150px content column on a 390px phone, so
+  every page was squeezed word-by-word (screenshot: Overview sidebar took
+  ~62% of the screen). The layout viewport expanded past 390px on 10 of 14
+  pages: /trips 414, /trips/new 485, /budget 573, /buddies 496, /calendar
+  536, /settings 439, /bookings 496, /messages 512, /reminders 517,
+  /connections 451; /inbox Discard buttons poked out to x=452 and /places
+  "★ 4.8" badges to x=420. Root cause of every number: content squeezed to
+  150px by the sidebar, so any element with min-content > 150px forced the
+  viewport wider.
+- **Fix:** Sidebar is now desktop-only (`hidden lg:flex`); on mobile there
+  is a 56px top bar (ROAM wordmark + hamburger), a slide-in drawer with
+  the full Plan/Connect nav + profile (closes on navigate/backdrop, locks
+  body scroll), and a fixed bottom nav per the Figma mobile spec —
+  Home / Trips / Discover / Messages / Profile, with inline SVG icons and
+  safe-area padding. `main` is `ml-0 lg:ml-[240px]` with `pt-14` on mobile
+  and `pb-24` above the bottom nav; content padding `px-4 sm:px-6`.
+  `.page-title` is 26px on mobile, 30px from sm up; `overflow-x: clip` on
+  body guards against stray wide elements. Per-page: date grids and the
+  Settings 3-col grid now stack below sm; step pills, booking toggle and
+  trip-header rows wrap; Donut stacks vertically on mobile; calendar day
+  cells got `min-w-0` and the reminder line is a dot on mobile; card
+  titles got `min-w-0` (+ truncate on PlaceCard) and pills/badges
+  `shrink-0`; flex-row inputs got `min-w-0 flex-1`; budget expense inputs
+  are full-width on mobile, fixed-width from sm up. No desktop layout,
+  features, data or copy changed.
+- **Verification (local, 9 Dec 2026):** root `npm run build` exit 0, web
+  22/22 pages, API `tsc` clean. Playwright at 390x844 after the fix: all
+  20 pages probed (/, /trips, /trips/<live Rome id>, /trips/new, /inbox,
+  /places, /budget, /buddies, /buddies/request, /buddies/results,
+  /calendar, /settings, /bookings, /messages, /reminders, /connections,
+  /integrations, /login) report scrollWidth = innerWidth = 390 with zero
+  overflowing elements; screenshots confirm full-width cards, working
+  drawer (opens, lists all nav, navigates), bottom nav (Discover → /buddies),
+  Rome day-by-day timeline with Day pills and Edit/Delete fitting. Desktop
+  1440x900: sidebar flex 240px, main margin-left 240px, top bar and bottom
+  nav hidden, no horizontal overflow. Note: cover photos show as broken in
+  this VM's browser screenshots because Wikimedia is not reachable from the
+  sandbox — a test-environment artifact, not a layout bug; they load on the
+  live site. The managed /opt/meta-chromium build cannot start in this VM
+  (requires a host-provisioned WebGL domain policy file); verification used
+  a Playwright-downloaded Chromium instead.

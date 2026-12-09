@@ -120,10 +120,10 @@ export default function CalendarPage() {
         <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-roam-muted mb-2">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <div key={d}>{d}</div>)}</div>
         <div className="grid grid-cols-7 gap-1">
           {cells.map((d, i) => d === null ? <div key={i} /> : (
-            <button key={d} onClick={() => setSelected(d)} className={`aspect-square rounded-xl text-sm p-1.5 text-left align-top overflow-hidden ${selected === d ? "ring-2 ring-roam-accent" : ""} ${tripsOn(d).length ? "bg-[#E3EBF3] font-semibold" : "bg-slate-50 hover:bg-slate-100"}`}>
+            <button key={d} onClick={() => setSelected(d)} className={`min-w-0 aspect-square rounded-xl text-sm p-1.5 text-left align-top overflow-hidden ${selected === d ? "ring-2 ring-roam-accent" : ""} ${tripsOn(d).length ? "bg-[#E3EBF3] font-semibold" : "bg-slate-50 hover:bg-slate-100"}`}>
               <span className="block">{Number(d.slice(-2))}</span>
               {tripsOn(d).map((t) => <span key={t.id} className="block text-[10px] leading-tight text-roam-navy truncate">{t.city}</span>)}
-              {remindersOn(d).length > 0 && <span className="block text-[10px] leading-tight text-roam-muted">● {remindersOn(d).length} reminder{remindersOn(d).length > 1 ? "s" : ""}</span>}
+              {remindersOn(d).length > 0 && <><span className="block sm:hidden text-[10px] leading-none text-roam-muted">●</span><span className="hidden sm:block text-[10px] leading-tight text-roam-muted">● {remindersOn(d).length} reminder{remindersOn(d).length > 1 ? "s" : ""}</span></>}
             </button>
           ))}
         </div>

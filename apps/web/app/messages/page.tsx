@@ -172,7 +172,7 @@ function MessagesInner() {
           <div className="flex-1 space-y-3 mt-4">{active.messages.map((m, i) => <div key={i} className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-sm ${m.from === "Noor" ? "bg-roam-navy text-white ml-auto" : "bg-slate-100"}`}><p className="text-xs opacity-70">{m.from}{m.createdAt ? ` · ${fmtTime(m.createdAt)}` : ""}</p>{m.text}</div>)}</div>
           {!active.messages.length && <p className="text-sm text-roam-muted mt-4">No messages yet — say hi below.</p>}
           <div className="mt-4"><p className="text-xs text-roam-muted mb-2">Starters:</p><div className="flex flex-wrap gap-2 mb-3">{STARTERS.map((s) => <button key={s} className="pill !py-2 !px-3 hover:bg-slate-200" onClick={() => setDraft(s)}>{s}</button>)}</div>
-          <div className="flex gap-2"><input className="input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Write a message…" onKeyDown={(e) => e.key === "Enter" && send(draft)} /><button className="btn-primary" onClick={() => send(draft)}>Send</button></div></div>
+          <div className="flex gap-2"><input className="input min-w-0 flex-1" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Write a message…" onKeyDown={(e) => e.key === "Enter" && send(draft)} /><button className="btn-primary shrink-0" onClick={() => send(draft)}>Send</button></div></div>
           <p className="text-xs text-roam-muted mt-2">Reporting and blocking are kept locally for now — the API has no report/block endpoint yet.</p>
         </div>
       </div>

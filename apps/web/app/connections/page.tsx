@@ -91,7 +91,7 @@ export default function Connections() {
         <div className="flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={c.photo} alt={c.name} className="w-12 h-12 rounded-full object-cover" />
-          <div><p className="font-semibold">{c.name} <span className="pill ml-1">{c.match}% match</span></p><p className="text-sm text-roam-muted">{c.dest}{c.dates ? ` · ${c.dates}` : ""} · {label(c.status)}</p></div>
+          <div className="min-w-0"><p className="font-semibold">{c.name} <span className="pill ml-1">{c.match}% match</span></p><p className="text-sm text-roam-muted">{c.dest}{c.dates ? ` · ${c.dates}` : ""} · {label(c.status)}</p></div>
         </div>
         <div className="flex gap-2">
           {canDecide && <><button className="btn-primary !py-2" disabled={!!busy[c.id]} onClick={() => act(c.id, "accept")}>Accept</button><button className="btn-ghost !py-2" disabled={!!busy[c.id]} onClick={() => act(c.id, "decline")}>Decline</button></>}

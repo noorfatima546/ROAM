@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import crypto from "node:crypto";
 import { NextFunction, Request, Response, Router } from "express";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
@@ -66,6 +67,39 @@ export function signToken(userId: string): string {
   return jwt.sign({ sub: userId }, JWT_SECRET, { expiresIn: "30d" });
 }
 
+// --- Tiny in-memory rate limiter (auth endpoints only) --------------------
+// No rate-limiter dependency is installed; this is a best-effort guard
+// against credential stuffing / reset-token spam on a single-process API.
+// It resets when the process restarts (e.g. Render Free wake) — it slows
+// abuse down, it does not replace a proper limiter / WAF. Limits are
+// generous so real users never hit them in normal use.
+const attempts = new Map<string, { count: number; resetAt: number }>();
+function rateLimited(key: string, max: number, windowMs: number): boolean {
+  const now = Date.now();
+  if (attempts.size > 5000) attempts.clear();
+  const rec = attempts.get(key);
+  if (!rec || now > rec.resetAt) {
+    attempts.set(key, { count: 1, resetAt: now + windowMs });
+    return false;
+  }
+  rec.count += 1;
+  return rec.count > max;
+}
+
+function clientIp(req: Request): string {
+  return (req as any).ip || req.socket?.remoteAddress || "unknown";
+}
+
+// --- Password-reset tokens -------------------------------------------------
+// Only the SHA-256 hash is ever stored. A raw token is valid for 1 hour
+// and single-use. The reset link is /reset-password?token=<raw> on the
+// frontend; the frontend origin is NEXT_PUBLIC app URL — the API never
+// builds the link itself because it does not know the public site URL.
+const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
+function hashResetToken(token: string): string {
+  return crypto.createHash("sha256").update(token).digest("hex");
+}
+
 export function authMiddleware(req: AuthRequest, res: Response, next: NextFunction) {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;
@@ -121,6 +155,20 @@ const updateProfileSchema = z.object({
   avatarUrl: z.string().nullable().optional(),
 });
 
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: z.string().min(8),
+});
+
+const forgotPasswordSchema = z.object({
+  email: z.string().email(),
+});
+
+const resetPasswordSchema = z.object({
+  token: z.string().min(1),
+  newPassword: z.string().min(8),
+});
+
 const updateNotificationsSchema = z.object({
   emailReminders: z.boolean().optional(),
   push: z.boolean().optional(),
@@ -146,6 +194,9 @@ authRouter.post("/register", async (req, res) => {
 });
 
 authRouter.post("/login", async (req, res) => {
+  if (rateLimited(`login:${clientIp(req)}`, 20, 15 * 60 * 1000)) {
+    return res.status(429).json({ error: { message: "Too many login attempts — please wait a few minutes and try again" } });
+  }
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { message: parsed.error.issues.map((i) => i.message).join(", ") } });
   const { email, password } = parsed.data;
@@ -200,6 +251,87 @@ authRouter.patch("/me/notifications", authMiddleware, async (req: AuthRequest, r
   });
   const out = publicUser(user);
   return res.json({ user: out, notifications: out.notifications });
+});
+
+// --- Change password (signed in) ------------------------------------------
+// Requires the current password. Note: previously issued JWTs stay valid
+// until they expire (30 days) — there is no token revocation yet, so a
+// changed password does not log out other sessions. That is a known
+// limitation to fix with token versioning if session revocation is needed.
+authRouter.patch("/me/password", authMiddleware, async (req: AuthRequest, res) => {
+  const parsed = changePasswordSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { message: parsed.error.issues.map((i) => i.message).join(", ") } });
+  const { currentPassword, newPassword } = parsed.data;
+  const user = await prisma.user.findUnique({ where: { id: req.userId } });
+  if (!user) return res.status(404).json({ error: { message: "User not found" } });
+  const ok = await bcrypt.compare(currentPassword, user.password);
+  if (!ok) return res.status(401).json({ error: { message: "Current password is incorrect" } });
+  if (currentPassword === newPassword) {
+    return res.status(400).json({ error: { message: "New password must be different from the current password" } });
+  }
+  const hash = await bcrypt.hash(newPassword, 10);
+  await prisma.user.update({ where: { id: req.userId }, data: { password: hash } });
+  // A password change invalidates any outstanding reset tokens.
+  await prisma.passwordResetToken.deleteMany({ where: { userId: req.userId, usedAt: null } });
+  return res.json({ message: "Password changed" });
+});
+
+// --- Forgot password (no email is sent yet) -------------------------------
+// Always returns the same message, whether or not the email exists, so
+// the endpoint cannot be used to enumerate accounts. When a user exists,
+// a single-use token (1h expiry, SHA-256 hash stored) is created — but
+// NOTHING sends it anywhere yet: there is no email provider configured.
+// TODO (needs Noor's choice of email provider, e.g. Resend / SendGrid):
+// send an email with the link `${FRONTEND_URL}/reset-password?token=${token}`
+// at this point. Until then the reset flow is API-complete but unreachable
+// by email; the /forgot-password page says so honestly. Do NOT log or
+// return the raw token — that would let anyone reset any account.
+authRouter.post("/forgot-password", async (req, res) => {
+  const generic = { message: "If an account exists for that email, a password reset link has been sent" };
+  const parsed = forgotPasswordSchema.safeParse(req.body);
+  if (!parsed.success) return res.json(generic);
+  const { email } = parsed.data;
+  if (rateLimited(`forgot:${email.toLowerCase()}`, 5, 60 * 60 * 1000) || rateLimited(`forgot-ip:${clientIp(req)}`, 20, 60 * 60 * 1000)) {
+    return res.status(429).json({ error: { message: "Too many reset requests — please wait a while and try again" } });
+  }
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (user) {
+    await prisma.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } });
+    const token = crypto.randomBytes(32).toString("hex");
+    await prisma.passwordResetToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: hashResetToken(token),
+        expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS).toISOString(),
+      },
+    });
+    // Email sending is NOT configured — the token is stored and expires
+    // unused until a provider is connected (see TODO above).
+  }
+  return res.json(generic);
+});
+
+// --- Reset password with a token ------------------------------------------
+// Accepts the raw token from the reset link, checks the stored hash,
+// expiry and single-use flag, then sets the new password.
+authRouter.post("/reset-password", async (req, res) => {
+  if (rateLimited(`reset:${clientIp(req)}`, 10, 60 * 60 * 1000)) {
+    return res.status(429).json({ error: { message: "Too many reset attempts — please wait a while and try again" } });
+  }
+  const parsed = resetPasswordSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { message: parsed.error.issues.map((i) => i.message).join(", ") } });
+  const { token, newPassword } = parsed.data;
+  const record = await prisma.passwordResetToken.findFirst({
+    where: { tokenHash: hashResetToken(token), usedAt: null, expiresAt: { gt: new Date().toISOString() } },
+  });
+  if (!record) return res.status(400).json({ error: { message: "This reset link is invalid or has expired — request a new one" } });
+  const user = await prisma.user.findUnique({ where: { id: record.userId } });
+  if (!user) return res.status(400).json({ error: { message: "This reset link is invalid or has expired — request a new one" } });
+  const hash = await bcrypt.hash(newPassword, 10);
+  await prisma.user.update({ where: { id: user.id }, data: { password: hash } });
+  await prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date().toISOString() } });
+  await prisma.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } });
+  return res.json({ message: "Password reset — you can now sign in with your new password" });
 });
 
 export async function hashPassword(password: string): Promise<string> {

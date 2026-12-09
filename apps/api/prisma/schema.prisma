@@ -43,6 +43,7 @@ model User {
   connectionsTo   Connection[]  @relation("ConnectionTo")
   reportsMade     BuddyReport[]  @relation("BuddyReportReporter")
   blocksMade      BuddyBlock[]   @relation("BuddyBlockBlocker")
+  passwordResetTokens PasswordResetToken[]
 }
 
 model Trip {
@@ -311,4 +312,23 @@ model Comment {
   createdAt DateTime @default(now())
 
   trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+}
+
+// Password-reset tokens (forgot-password flow).
+// Only the SHA-256 hash of the token is stored — never the raw token —
+// so a database read alone can never reset an account. Tokens are
+// single-use (usedAt) and expire after 1 hour. No email is sent by the
+// API itself: sending the reset link needs an email provider (Resend /
+// SendGrid, Noor's choice) — see POST /auth/forgot-password in src/auth.ts.
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

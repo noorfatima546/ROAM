@@ -17,6 +17,21 @@ function token(): string | null {
 export function setToken(t: string | null) {
   if (typeof window === "undefined") return;
   try { if (t) localStorage.setItem("roam_token", t); else localStorage.removeItem("roam_token"); } catch { /* ignore */ }
+  try { window.dispatchEvent(new Event("roam:auth-changed")); } catch { /* ignore */ }
+}
+
+// Sign out: clears the stored token (the server-side JWT itself stays
+// valid until expiry — there is no token revocation yet).
+export function logout() {
+  setToken(null);
+}
+
+function isLocalApi(): boolean {
+  return (
+    BASE.startsWith("http://localhost:") ||
+    BASE.startsWith("http://127.0.0.1:") ||
+    BASE.startsWith("https://localhost:")
+  );
 }
 
 async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -53,11 +68,16 @@ export const login = async (email: string, password: string) => {
   setToken(r.token);
   return r.user;
 };
-// Demo session for local development: the API seeds Noor as the demo user.
-// Call before live API calls; returns true when a token is available, false
-// when the API is down (callers then fall back to seed data). Never throws.
+// Demo session for LOCAL development only: the API seeds Noor as the demo
+// user. Call before live API calls; returns true when a token is available,
+// false when the API is down (callers then fall back to seed data). Never
+// throws. In production (non-localhost API URL) this does NOTHING —
+// auto-signing every visitor in as the demo user with a publicly known
+// password would give strangers Noor's account. Real users sign in on
+// /login instead.
 export const ensureDemoSession = async (): Promise<boolean> => {
   if (token()) return true;
+  if (!isLocalApi()) return false;
   try {
     await login("noor.fatima@example.com", "roam-demo-123");
     return true;
@@ -72,6 +92,16 @@ export const register = async (body: any) => {
 };
 export const getMe = () => api.get<{ user: any }>("/auth/me").then((r) => r.user);
 export const updateMe = (body: any) => api.patch<{ user: any }>("/auth/me", body).then((r) => r.user);
+export const changePassword = (currentPassword: string, newPassword: string) =>
+  api.patch<{ message: string }>("/auth/me/password", { currentPassword, newPassword });
+// Forgot/reset: the API stores a single-use reset token (1h) but no email
+// provider is connected yet, so no reset email can actually be delivered.
+// requestPasswordReset still returns the generic success message — the
+// /forgot-password page says plainly that email delivery isn't set up yet.
+export const requestPasswordReset = (email: string) =>
+  api.post<{ message: string }>("/auth/forgot-password", { email });
+export const resetPassword = (token: string, newPassword: string) =>
+  api.post<{ message: string }>("/auth/reset-password", { token, newPassword });
 export const updateNotifications = (body: any) =>
   api.patch<{ user: any; notifications: any }>("/auth/me/notifications", body);
 

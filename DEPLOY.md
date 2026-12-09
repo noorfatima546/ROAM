@@ -109,15 +109,15 @@ The repo is currently **local only** (branch `main`, no remote, nothing pushed).
 
 **Demo login — ⚠️ change this before sharing the link:**
 - The seeded demo account is `noor.fatima@example.com` / `roam-demo-123`. It exists so you can click around immediately, but **anyone with the link and that password could log in as Noor**.
-- **There is no change-password endpoint in the API** (checked in `apps/api/src/auth.ts`: the auth routes are only `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `PATCH /auth/me`, `PATCH /auth/me/notifications` — `PATCH /auth/me` accepts profile fields only, not a password). So you cannot change the demo password from inside the app.
-- **Before sharing the link, do this instead:** register a **new real account** for yourself in the app (sign-up page → your name, your real email, a strong password you choose), log in with that account, and use it going forward. Then either leave the demo account unused, or ask for a change-password endpoint / a way to delete the demo user to be added. Do not share the demo password with anyone.
+- **Change the demo password before sharing the link:** sign in as the demo user, go to **Settings → Password & security → Change password** (`PATCH /auth/me/password` — added Dec 2026). The seed does not reset passwords, so a changed demo password survives re-seeds. Or register a **new real account** for yourself instead — **/login → Create account** (your name, your real email, a strong password) — and use that going forward. Do not share the demo password with anyone.
+- **Forgot password:** `/forgot-password` + `/reset-password` exist, but **no reset email can be delivered yet — no email provider is connected**. The API stores a real single-use reset token (1 hour, SHA-256 hash stored); sending the link needs an email provider (Resend / SendGrid, your choice). Until then, signed-in users change their password in Settings.
 
 ## Step 7 — Verify checklist
 
 Work through this on the live Vercel URL, in order. Tick each one off:
 
 - [ ] **API health:** open `https://<your-render-api-url>/health` in a browser — it should return `{"status":"ok", ...}`. (First request on Render's free tier can take ~50 seconds — the service sleeps when idle. See Troubleshooting.)
-- [ ] **Login:** log in on the Vercel site (demo login above, or your new real account).
+- [ ] **Login:** sign in at `/login` with your real account (or the demo account — change its password first, Settings → Password & security).
 - [ ] **Trips load:** My Trips shows **5 trips** (Rome, Lisbon, Kyoto, Lahore, Porto).
 - [ ] **Day-by-day timeline:** open the **Rome** trip, Day 1 shows **09:00 Sant'Eustachio Il Caffè, 10:00 Pantheon, 12:30 Roscioli Salumeria**.
 - [ ] **AI plan:** create a test trip for **Porto, 10–20 Dec 2027 (11 days)** with preferences — it should generate 11 days of plan without timing out. (Delete the test trip afterwards if you do not want it.)
@@ -154,4 +154,4 @@ If everything ticks off, ROAM is live. 🎉
 2. **Accounts:** Noor's own GitHub, Neon, Render and Vercel accounts (all free; no accounts were created during prep).
 3. **API-side files:** `render.yaml`, `apps/api/Dockerfile`, `apps/api/prisma/schema.postgres.prisma` and the `prisma:generate:postgres` / `prisma:push:postgres` scripts are in the repo (verified: Blueprint service `roam-api`, health check `/health`, build `npm install --include=dev && npx prisma generate --schema prisma/schema.postgres.prisma && npm run build`, start `sh start-prod.sh` which runs db push + seed then `node dist/index.js`). **No `preDeployCommand`** — Render Free does not support it (see Troubleshooting). One note: `render.yaml` sets `JWT_SECRET` to `generateValue: true`, so Render can auto-generate it — the `scripts/generate-jwt-secret.mjs` script is still the way to create one yourself if you prefer to paste your own value.
 4. **Postgres validation:** `prisma generate` cannot download engine binaries in this VM, so the Postgres schema has **not** been validated here — first real validation happens on Render/Neon (Step 3).
-5. **Demo password:** there is no change-password endpoint — register a real account before sharing the link (Step 6).
+5. **Demo password:** change it in the app before sharing the link — sign in as the demo user → Settings → Password & security (Step 6). Or register a real account at `/login` and use that instead.

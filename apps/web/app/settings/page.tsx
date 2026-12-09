@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { USER } from "@/lib/data";
-import { getMe, updateMe, updateNotifications, ensureDemoSession, ApiError } from "@/lib/api";
+import { getMe, updateMe, updateNotifications, changePassword, logout, ensureDemoSession, ApiError } from "@/lib/api";
 
 // PATCH /auth/me { name, homeCity, currency, language, travelStyle, pace,
 // interests[], budgetPerDay, bio, avatarUrl, email? } -> { user }.
@@ -45,6 +47,7 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 }
 
 export default function Settings() {
+  const router = useRouter();
   const [profile, setProfile] = useState<Profile>(SEED_PROFILE);
   const [notifs, setNotifs] = useState<Notifs>(SEED_NOTIFS);
   const [live, setLive] = useState(false);
@@ -53,6 +56,11 @@ export default function Settings() {
   const [savingNotifs, setSavingNotifs] = useState(false);
   const [profileMsg, setProfileMsg] = useState("");
   const [notifMsg, setNotifMsg] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordMsg, setPasswordMsg] = useState("");
 
   useEffect(() => {
     (async () => {
@@ -130,6 +138,32 @@ export default function Settings() {
     }
   }
 
+  async function onChangePassword() {
+    if (!live) { setPasswordMsg("Start the API to change your password — this is saved data only."); return; }
+    if (!currentPassword || !newPassword) { setPasswordMsg("Enter your current password and a new one."); return; }
+    if (newPassword.length < 8) { setPasswordMsg("New password must be at least 8 characters."); return; }
+    if (newPassword !== confirmPassword) { setPasswordMsg("The new passwords don’t match."); return; }
+    if (newPassword === currentPassword) { setPasswordMsg("New password must be different from the current password."); return; }
+    setChangingPassword(true);
+    setPasswordMsg("");
+    try {
+      await changePassword(currentPassword, newPassword);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordMsg("Password changed.");
+    } catch (e) {
+      setPasswordMsg(e instanceof ApiError ? `Couldn't change your password: ${e.message}` : "Couldn't change your password.");
+    } finally {
+      setChangingPassword(false);
+    }
+  }
+
+  function onSignOut() {
+    logout();
+    router.push("/login");
+  }
+
   const initial = profile.name.trim() ? profile.name.trim()[0].toUpperCase() : "R";
 
   return (
@@ -198,6 +232,20 @@ export default function Settings() {
         </div>
         {notifMsg && <p className="text-sm bg-emerald-50 rounded-xl p-3 mt-4">{notifMsg}</p>}
         <button className="btn-primary mt-4" disabled={savingNotifs} onClick={onSaveNotifs}>{savingNotifs ? "Saving…" : "Save notification settings"}</button>
+      </div>
+      <div className="card p-6">
+        <h2 className="card-title">Password &amp; security</h2>
+        <p className="text-sm text-roam-muted mt-1">Change the password you sign in with. Passwords must be at least 8 characters.</p>
+        <div className="mt-4 space-y-3">
+          <div><label className="label">Current password</label><input type="password" className="input" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" /></div>
+          <div><label className="label">New password</label><input type="password" className="input" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" /></div>
+          <div><label className="label">Confirm new password</label><input type="password" className="input" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" /></div>
+        </div>
+        {passwordMsg && <p className="text-sm bg-emerald-50 rounded-xl p-3 mt-4">{passwordMsg}</p>}
+        <button className="btn-primary mt-4" disabled={changingPassword} onClick={onChangePassword}>{changingPassword ? "Changing…" : "Change password"}</button>
+        {!live && <p className="text-xs text-roam-muted mt-3">Changing your password needs the live API.</p>}
+        <p className="text-sm text-roam-muted mt-3">Signed out on this device only — other sessions stay signed in until their sign-in expires. <Link href="/forgot-password" className="text-roam-accent underline">Forgot your password?</Link></p>
+        <button className="mt-4 px-4 py-2 rounded-xl border border-slate-200 text-sm text-roam-muted hover:bg-slate-50" onClick={onSignOut}>Sign out</button>
       </div>
     </div>
   );

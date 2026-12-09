@@ -37,6 +37,7 @@ export const MODELS = [
   "mcpConnection",
   "mcpActivity",
   "comment",
+  "passwordResetToken",
 ] as const;
 
 export type ModelName = (typeof MODELS)[number];

@@ -1,8 +1,15 @@
-// ROAM AI plan generator — deterministic, offline, NO API key required.
+// ROAM AI plan generator.
+//
+// Two paths, same contract (generateAiPlan returns AiPlanResponse):
+//  1. OpenAI (when OPENAI_API_KEY is set) — real LLM planning, see
+//     openaiClient.ts. Server-side only; the key never reaches the frontend.
+//  2. Offline fallback — deterministic, NO API key required, from a curated
+//     per-city knowledge base. Used when no key is configured, or when an
+//     OpenAI chunk fails (per chunk, so one bad chunk never loses the trip).
 //
 // Preference-first: the caller must collect the traveller's preferences
 // (pace, interests, must-dos, avoids) BEFORE calling this. The generator
-// then builds a day-by-day plan from a curated per-city knowledge base.
+// then builds a day-by-day plan honouring those preferences.
 //
 // Reliability rules (the fix for the old "11-day trips time out" bug):
 //  - trips are capped at 14 days; longer requests are rejected up front
@@ -10,8 +17,18 @@
 //    PARALLEL with Promise.all, so an 11-day Porto trip is 3 small chunks,
 //    not one giant call
 //  - a failed / blank chunk is retried ONCE with a leaner plan (fewer
-//    entries per day); if it still fails we throw a clear, typed error and
-//    the route returns 502 { error: { code: "AI_PLAN_FAILED", retryable: true } }
+//    entries per day); if it still fails we fall back to the offline
+//    generator for that chunk (OpenAI path) and only throw a clear, typed
+//    error if even the offline chunk fails — the route returns
+//    502 { error: { code: "AI_PLAN_FAILED", retryable: true } }
+//
+// City rule (the Lahore/Rome bug): a plan must only contain places in the
+// requested destination city — never another city's places. The OpenAI
+// prompt enforces this, and the offline fallback is city-matched by
+// construction (per-city knowledge base, generic city-neutral pool otherwise).
+
+import { z } from "zod";
+import { callOpenAiJson, getOpenAiModel, isOpenAiEnabled } from "./openaiClient";
 
 export type Pace = "Relaxed" | "Balanced" | "Packed";
 
@@ -368,8 +385,8 @@ function buildDay(
   return { date, entries };
 }
 
-/** Generate one chunk (<=4 days). Throws if the chunk comes back blank. */
-async function generateChunk(
+/** Generate one chunk (<=4 days) with the offline generator. Throws if blank. */
+async function generateOfflineChunk(
   dayIndexes: number[],
   start: Date,
   kb: CityKB,
@@ -385,7 +402,211 @@ async function generateChunk(
   return days;
 }
 
-export async function generateAiPlan(req: AiPlanRequest): Promise<AiPlanResponse> {
+// ---------------------------------------------------------------------------
+// OpenAI path
+// ---------------------------------------------------------------------------
+
+const ENTRY_CATEGORIES = [
+  "coffee",
+  "sightseeing",
+  "food",
+  "activity",
+  "transport",
+  "stay",
+  "free-time",
+  "nightlife",
+  "shopping",
+  "other",
+] as const;
+
+const llmEntrySchema = z.object({
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "time must be HH:MM"),
+  title: z.string().min(1).max(120),
+  place: z.string().min(1).max(200),
+  durationMin: z.number().int().min(15).max(360),
+  costEur: z.number().min(0).max(500),
+  category: z.enum(ENTRY_CATEGORIES),
+  notes: z.string().max(300).optional(),
+});
+
+const llmChunkSchema = z.object({
+  days: z
+    .array(
+      z.object({
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        entries: z.array(llmEntrySchema).min(1).max(6),
+      }),
+    )
+    .min(1),
+});
+
+function entriesPerDayCount(pace: Pace, lean: boolean): number {
+  return entriesPerDay(pace, lean);
+}
+
+function buildChunkPrompt(
+  destination: string,
+  chunkDates: string[],
+  prefs: TripPreferences,
+  lean: boolean,
+): { system: string; user: string } {
+  const count = entriesPerDayCount(prefs.pace, lean);
+  const hour0 = startHour(prefs.pace, prefs.mornings);
+  const system = [
+    "You are ROAM AI, a careful travel planner. You build day-by-day, hour-by-hour trip itineraries.",
+    "RULES — follow all of them:",
+    `1. Every place you suggest MUST be a real place in ${destination} itself — the destination city/area only. NEVER suggest places from any other city or country. If you are unsure a place is in ${destination}, do not include it.`,
+    "2. Reply with JSON ONLY — no markdown, no code fences, no extra text. The JSON object has one key, \"days\": an array with one object per requested date, in date order. Each day: {\"date\": \"YYYY-MM-DD\", \"entries\": [...]}.",
+    "3. Each entry: {\"time\": \"HH:MM\" (24h), \"title\": short human title, \"place\": real place name + area/address, \"durationMin\": realistic minutes (15-360), \"costEur\": realistic cost in EUR (0 if free), \"category\": one of coffee|sightseeing|food|activity|transport|stay|free-time|nightlife|shopping|other, \"notes\": one short practical tip}.",
+    `4. ${count} entries per day, starting around ${String(hour0).padStart(2, "0")}:00, times strictly increasing within a day, no overlapping entries, and leave realistic gaps between stops.`,
+    "5. Honour the traveller's preferences exactly: pace, interests, budget per day, travel style, mornings, food preferences, must-dos (include every must-do, one per day starting Day 1), and things to avoid (never include an avoided category or place).",
+    "6. Keep costs realistic for the destination and within the daily budget. Do not invent opening hours, prices that are wildly off, or places that do not exist.",
+  ].join("\n");
+  const user = JSON.stringify({
+    destination,
+    dates: chunkDates,
+    preferences: {
+      pace: prefs.pace,
+      interests: prefs.interests,
+      budgetPerDayEur: prefs.budgetPerDay ?? null,
+      style: prefs.style ?? null,
+      mornings: prefs.mornings ?? null,
+      food: prefs.food ?? null,
+      mustDos: prefs.mustDos,
+      avoid: prefs.avoid,
+    },
+  });
+  return { system, user };
+}
+
+function stripCodeFences(text: string): string {
+  const t = text.trim();
+  const fenced = t.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/);
+  return fenced ? fenced[1].trim() : t;
+}
+
+/** Generate one chunk (<=4 days) with OpenAI. Validates the JSON strictly; throws on any problem. */
+async function generateOpenAiChunk(
+  dayIndexes: number[],
+  start: Date,
+  destination: string,
+  prefs: TripPreferences,
+  lean: boolean,
+  mustDoQueue: string[],
+): Promise<AiPlanDay[]> {
+  const chunkDates = dayIndexes.map((idx) => iso(addDays(start, idx)));
+  const { system, user } = buildChunkPrompt(destination, chunkDates, prefs, lean);
+  const raw = await callOpenAiJson([
+    { role: "system", content: system },
+    { role: "user", content: user },
+  ]);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stripCodeFences(raw));
+  } catch {
+    throw new Error("OpenAI returned invalid JSON");
+  }
+  const result = llmChunkSchema.safeParse(parsed);
+  if (!result.success) {
+    throw new Error(`OpenAI returned an invalid plan structure: ${result.error.issues[0]?.message ?? "unknown"}`);
+  }
+  // The chunk must cover exactly the requested dates, once each.
+  const gotDates = result.data.days.map((d) => d.date).sort();
+  if (gotDates.length !== chunkDates.length || gotDates.some((d, i) => d !== [...chunkDates].sort()[i])) {
+    throw new Error("OpenAI returned the wrong dates for this chunk");
+  }
+  const days: AiPlanDay[] = result.data.days
+    .map((d) => {
+      const entries = [...d.entries]
+        .sort((a, b) => a.time.localeCompare(b.time))
+        .map((e, i, arr) => {
+          // Must-dos: the model was asked to include them; if it missed one
+          // for this day, splice it in from the queue like the offline path.
+          const entry: AiPlanDayEntry = {
+            time: e.time,
+            title: e.title,
+            place: e.place,
+            durationMin: e.durationMin,
+            costEur: e.costEur,
+            category: e.category,
+            notes: e.notes,
+            walkToNext: i < arr.length - 1 ? { minutes: 10, metres: 800 } : null,
+          };
+          return entry;
+        });
+      return { date: d.date, entries };
+    })
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  // Must-do safety net: if a queued must-do for a day in this chunk is
+  // missing from the LLM's entries, add it (one per day, starting Day 1).
+  for (const day of days) {
+    const dayIndex = dayIndexes[chunkDates.indexOf(day.date)];
+    const mustDo = mustDoQueue[dayIndex];
+    if (!mustDo) continue;
+    const needle = mustDo.trim().toLowerCase();
+    const present = day.entries.some(
+      (e) => e.title.toLowerCase().includes(needle) || e.place.toLowerCase().includes(needle),
+    );
+    if (!present && day.entries.length > 1) {
+      day.entries.splice(1, 0, {
+        time: day.entries[0].time,
+        title: mustDo,
+        place: mustDo,
+        durationMin: 120,
+        costEur: 0,
+        category: "activity",
+        notes: "Must-do — added from your preferences.",
+        walkToNext: { minutes: 10, metres: 800 },
+      });
+      // Re-time the day so entries still run in order without overlaps.
+      let cursor = startHour(prefs.pace, prefs.mornings) * 60;
+      for (const e of day.entries) {
+        e.time = formatTime(cursor);
+        cursor += e.durationMin + 15;
+      }
+    }
+  }
+  if (days.some((d) => d.entries.length === 0)) throw new Error("blank chunk from OpenAI");
+  return days;
+}
+
+/** Derive suggested places from generated days (first distinct places). */
+function suggestedFromDays(days: AiPlanDay[]): AiSuggestedPlace[] {
+  const seen = new Set<string>();
+  const out: AiSuggestedPlace[] = [];
+  for (const day of days) {
+    for (const e of day.entries) {
+      const key = e.place.trim().toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        name: e.title,
+        category: e.category,
+        address: e.place,
+        cost: e.costEur === 0 ? "Free" : `€${e.costEur}`,
+        why: e.notes ?? `A stop on your day-by-day plan.`,
+      });
+      if (out.length >= 4) return out;
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Orchestrator — same signature / return shape as before.
+// ---------------------------------------------------------------------------
+
+interface NormalizedRequest {
+  destination: string;
+  start: Date;
+  end: Date;
+  nDays: number;
+  prefs: TripPreferences;
+  kb: CityKB;
+}
+
+function validateRequest(req: AiPlanRequest): NormalizedRequest {
   const destination = (req.destination || "").trim();
   if (!destination) throw new AiPlanError(400, "AI_PLAN_INVALID", "Destination is required.");
   const start = parseDate(req.startDate);
@@ -419,24 +640,69 @@ export async function generateAiPlan(req: AiPlanRequest): Promise<AiPlanResponse
     mustDos: prefs.mustDos ?? [],
     avoid: prefs.avoid ?? [],
   };
+  return { destination, start, end, nDays, prefs: normPrefs, kb: kbFor(destination) };
+}
 
-  const kb = kbFor(destination);
-  const mustDoQueue = normPrefs.mustDos;
+export async function generateAiPlan(req: AiPlanRequest): Promise<AiPlanResponse> {
+  const { destination, start, nDays, prefs, kb } = validateRequest(req);
+  const mustDoQueue = prefs.mustDos;
 
   // Chunk days into groups of max 4 and generate them in PARALLEL.
   const indexes = Array.from({ length: nDays }, (_, i) => i);
   const chunks: number[][] = [];
   for (let i = 0; i < indexes.length; i += MAX_CHUNK_DAYS) chunks.push(indexes.slice(i, i + MAX_CHUNK_DAYS));
 
+  const useOpenAi = isOpenAiEnabled();
+  if (useOpenAi) {
+    console.log(`[ai] provider=openai model=${getOpenAiModel()} destination=${destination} days=${nDays}`);
+  } else {
+    console.log(`[ai] provider=offline (no OPENAI_API_KEY) destination=${destination} days=${nDays}`);
+  }
+
   let days: AiPlanDay[];
+  let openAiUsed = false;
   try {
     const results = await Promise.all(
       chunks.map(async (chunk) => {
+        if (useOpenAi) {
+          try {
+            const openAiDays = await generateOpenAiChunk(chunk, start, destination, prefs, false, mustDoQueue);
+            openAiUsed = true;
+            return openAiDays;
+          } catch (err) {
+            const msg = (err as Error).message;
+            // Retry once, leaner — but only for bad output (invalid JSON /
+            // structure / wrong dates). A timeout or HTTP error (bad key,
+            // rate limit, network) will not fix itself in seconds, and
+            // retrying it would double the wait (2 x 30s) before falling
+            // back; go straight to the offline chunk instead.
+            const badOutput = /invalid JSON|invalid plan structure|wrong dates|blank chunk/i.test(msg);
+            if (badOutput) {
+              try {
+                const retryDays = await generateOpenAiChunk(chunk, start, destination, prefs, true, mustDoQueue);
+                openAiUsed = true;
+                return retryDays;
+              } catch (retryErr) {
+                console.warn(
+                  `[ai] OpenAI chunk failed for ${destination} (${(retryErr as Error).message}); using offline fallback for those days. First error: ${msg}`,
+                );
+              }
+            } else {
+              console.warn(
+                `[ai] OpenAI chunk failed for ${destination} (${msg}); using offline fallback for those days (no retry — timeout/HTTP errors do not recover by retrying).`,
+              );
+            }
+            // Fall back to the offline generator for this chunk — never
+            // fail the whole trip for one bad chunk, and never show
+            // another city's plan: the offline chunk is city-matched.
+            return await generateOfflineChunk(chunk, start, kb, prefs, false, mustDoQueue);
+          }
+        }
         try {
-          return await generateChunk(chunk, start, kb, normPrefs, false, mustDoQueue);
+          return await generateOfflineChunk(chunk, start, kb, prefs, false, mustDoQueue);
         } catch {
           // Retry once, leaner (fewer entries per day).
-          return await generateChunk(chunk, start, kb, normPrefs, true, mustDoQueue);
+          return await generateOfflineChunk(chunk, start, kb, prefs, true, mustDoQueue);
         }
       }),
     );
@@ -453,11 +719,13 @@ export async function generateAiPlan(req: AiPlanRequest): Promise<AiPlanResponse
     throw new AiPlanError(502, "AI_PLAN_FAILED", `Could not generate a complete plan for ${destination} — please try again.`, true);
   }
 
+  const suggestedPlaces = openAiUsed ? suggestedFromDays(days) : kb.suggested;
+
   return {
     destination,
     startDate: req.startDate,
     endDate: req.endDate,
     days,
-    suggestedPlaces: kb.suggested,
+    suggestedPlaces,
   };
 }

@@ -46,3 +46,7 @@ services:
         generateValue: true
       - key: CORS_ORIGIN
         sync: false # comma-separated frontend origin(s), e.g. https://roam.vercel.app
+      - key: OPENAI_API_KEY
+        sync: false # optional — real AI planning (platform.openai.com/api-keys). Without it, ROAM uses its built-in offline planner.
+      - key: OPENAI_MODEL
+        sync: false # optional — defaults to gpt-4o-mini if unset

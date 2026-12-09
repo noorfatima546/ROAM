@@ -200,3 +200,45 @@ cover, and Create Trip still had Rome defaults. Root causes:
   Deployments + NEXT_PUBLIC_API_URL (see DEPLOY.md) — code alone cannot
   redeploy Vercel, and the live Render API is still dbMode local-store
   (DATABASE_URL / Neon fix outstanding).
+
+## Gemini free tier as primary LLM (9 Dec 2026)
+
+- **Why:** Noor wants ROAM free. OpenAI has no permanent free tier and
+  requires a payment method (gpt-4o-mini $0.15/1M input, $0.60/1M output
+  — ~$0.002 per trip plan). Gemini (Google AI Studio) has a free tier
+  with no credit card, so it is now the primary LLM; OpenAI is kept as
+  an optional fallback, offline KB as the last fallback.
+- **New client:** `apps/api/src/ai/geminiClient.ts` — server-side only,
+  built-in Node fetch to
+  `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`,
+  auth via `x-goog-api-key` header (key never in the URL/logs/frontend),
+  `responseMimeType: "application/json"`, 30s timeout. Key from
+  `GEMINI_API_KEY` only, model from `GEMINI_MODEL` (default
+  `gemini-2.5-flash`). No new npm dependency.
+- **Provider order (per chunk):** Gemini → OpenAI → offline. The LLM
+  chunk parse/validation (zod schema, dates, HH:MM, duration 15–360,
+  cost 0–500, category enum, must-do safety net, city-matched prompt)
+  is now shared (`validateLlmChunk`) by both LLM paths. Retry-once-
+  leaner applies only to bad LLM output; timeout/HTTP errors (bad key,
+  Gemini 429 daily-limit, network) skip the retry and move to the next
+  provider / offline — a 429 never fails the whole trip. Server logs
+  `[ai] provider=gemini|openai|offline`. `generateAiPlan()` signature
+  and return shape are unchanged.
+- **Docs/env:** `GEMINI_API_KEY` / `GEMINI_MODEL` added to
+  `apps/api/.env.example` (placeholders), `render.yaml` (sync:false),
+  DEPLOY.md Step 3b (now Gemini-first, with the AI Studio link and the
+  Marrakech test) and Step 7 checklist. OpenAI section kept as a
+  fallback note in DEPLOY.md.
+- **Verification (local, 9 Dec 2026):** root `npm run build` exit 0,
+  web 22/22 pages, API `tsc --noEmit` clean. Without any key: Lahore →
+  4 days / 16 entries, Badshahi Mosque first, zero Rome words;
+  Marrakech → 3-day generic plan, zero Rome words; log
+  `provider=offline`. With a deliberately invalid Gemini key
+  (`AIzaSyInvalidTestKey…`): Google returned HTTP 400, fallback
+  completed in 9.2s with the correct Lahore plan (Marrakech fallback
+  also correct). **The successful Gemini path was NOT tested live —
+  no valid key exists in this VM and none was shared; do not claim a
+  real Gemini plan was verified until Noor sets a real key on Render
+  and runs the Marrakech test in DEPLOY.md Step 3b.**
+- **Deliberately not built:** B2B, payments/billing, in-app booking
+  checkout, email sending; no Vercel/Render/Neon setting changes.

@@ -1,11 +1,17 @@
 // ROAM AI plan generator.
 //
-// Two paths, same contract (generateAiPlan returns AiPlanResponse):
-//  1. OpenAI (when OPENAI_API_KEY is set) — real LLM planning, see
-//     openaiClient.ts. Server-side only; the key never reaches the frontend.
-//  2. Offline fallback — deterministic, NO API key required, from a curated
+// Three paths, same contract (generateAiPlan returns AiPlanResponse),
+// tried in order, per chunk:
+//  1. Gemini (when GEMINI_API_KEY is set) — PRIMARY real LLM, free tier,
+//     see geminiClient.ts. Server-side only; the key never reaches the
+//     frontend. Noor chose Gemini on 9 Dec 2026 so ROAM stays free.
+//  2. OpenAI (when OPENAI_API_KEY is set) — optional paid fallback LLM,
+//     see openaiClient.ts. Kept because it was already integrated.
+//  3. Offline fallback — deterministic, NO API key required, from a curated
 //     per-city knowledge base. Used when no key is configured, or when an
-//     OpenAI chunk fails (per chunk, so one bad chunk never loses the trip).
+//     LLM chunk fails (per chunk, so one bad chunk never loses the trip).
+//     A Gemini 429 (free-tier daily limit) falls back here, never failing
+//     the whole plan.
 //
 // Preference-first: the caller must collect the traveller's preferences
 // (pace, interests, must-dos, avoids) BEFORE calling this. The generator
@@ -28,6 +34,7 @@
 // construction (per-city knowledge base, generic city-neutral pool otherwise).
 
 import { z } from "zod";
+import { callGeminiJson, getGeminiModel, isGeminiEnabled } from "./geminiClient";
 import { callOpenAiJson, getOpenAiModel, isOpenAiEnabled } from "./openaiClient";
 
 export type Pace = "Relaxed" | "Balanced" | "Packed";
@@ -509,30 +516,29 @@ function stripCodeFences(text: string): string {
   return fenced ? fenced[1].trim() : t;
 }
 
-/** Generate one chunk (<=4 days) with OpenAI. Validates the JSON strictly; throws on any problem. */
-async function generateOpenAiChunk(
+/** Parse + strictly validate one LLM chunk's JSON. Shared by the Gemini
+ *  and OpenAI paths — same prompt, same schema, same must-do safety net.
+ *  Throws on any problem (the caller retries leaner or falls back). */
+function validateLlmChunk(
+  raw: string,
+  provider: string,
   dayIndexes: number[],
   start: Date,
   destination: string,
   prefs: TripPreferences,
   lean: boolean,
   mustDoQueue: string[],
-): Promise<AiPlanDay[]> {
+): AiPlanDay[] {
   const chunkDates = dayIndexes.map((idx) => iso(addDays(start, idx)));
-  const { system, user } = buildChunkPrompt(destination, chunkDates, prefs, lean);
-  const raw = await callOpenAiJson([
-    { role: "system", content: system },
-    { role: "user", content: user },
-  ]);
   let parsed: unknown;
   try {
     parsed = JSON.parse(stripCodeFences(raw));
   } catch {
-    throw new Error("OpenAI returned invalid JSON");
+    throw new Error(`${provider} returned invalid JSON`);
   }
   const result = llmChunkSchema.safeParse(parsed);
   if (!result.success) {
-    throw new Error(`OpenAI returned an invalid plan structure: ${result.error.issues[0]?.message ?? "unknown"}`);
+    throw new Error(`${provider} returned an invalid plan structure: ${result.error.issues[0]?.message ?? "unknown"}`);
   }
   // The chunk must cover exactly the requested dates, once each.
   const gotDates = result.data.days.map((d) => d.date).sort();
@@ -591,8 +597,44 @@ async function generateOpenAiChunk(
       }
     }
   }
-  if (days.some((d) => d.entries.length === 0)) throw new Error("blank chunk from OpenAI");
+  if (days.some((d) => d.entries.length === 0)) throw new Error(`blank chunk from ${provider}`);
   return days;
+}
+
+/** Generate one chunk (<=4 days) with Gemini. Validates strictly; throws on any problem. */
+async function generateGeminiChunk(
+  dayIndexes: number[],
+  start: Date,
+  destination: string,
+  prefs: TripPreferences,
+  lean: boolean,
+  mustDoQueue: string[],
+): Promise<AiPlanDay[]> {
+  const chunkDates = dayIndexes.map((idx) => iso(addDays(start, idx)));
+  const { system, user } = buildChunkPrompt(destination, chunkDates, prefs, lean);
+  const raw = await callGeminiJson([
+    { role: "system", content: system },
+    { role: "user", content: user },
+  ]);
+  return validateLlmChunk(raw, "Gemini", dayIndexes, start, destination, prefs, lean, mustDoQueue);
+}
+
+/** Generate one chunk (<=4 days) with OpenAI. Validates strictly; throws on any problem. */
+async function generateOpenAiChunk(
+  dayIndexes: number[],
+  start: Date,
+  destination: string,
+  prefs: TripPreferences,
+  lean: boolean,
+  mustDoQueue: string[],
+): Promise<AiPlanDay[]> {
+  const chunkDates = dayIndexes.map((idx) => iso(addDays(start, idx)));
+  const { system, user } = buildChunkPrompt(destination, chunkDates, prefs, lean);
+  const raw = await callOpenAiJson([
+    { role: "system", content: system },
+    { role: "user", content: user },
+  ]);
+  return validateLlmChunk(raw, "OpenAI", dayIndexes, start, destination, prefs, lean, mustDoQueue);
 }
 
 /** Derive suggested places from generated days (first distinct places). */
@@ -676,52 +718,76 @@ export async function generateAiPlan(req: AiPlanRequest): Promise<AiPlanResponse
   const chunks: number[][] = [];
   for (let i = 0; i < indexes.length; i += MAX_CHUNK_DAYS) chunks.push(indexes.slice(i, i + MAX_CHUNK_DAYS));
 
+  // Provider order: Gemini (free tier, primary) → OpenAI (optional,
+  // paid) → offline KB (always). Per chunk, so one bad chunk never
+  // loses the trip, and a Gemini 429 (free-tier daily limit) just falls
+  // back to the next provider / offline for those days.
+  const useGemini = isGeminiEnabled();
   const useOpenAi = isOpenAiEnabled();
-  if (useOpenAi) {
+  if (useGemini) {
+    console.log(`[ai] provider=gemini model=${getGeminiModel()} destination=${destination} days=${nDays}`);
+  } else if (useOpenAi) {
     console.log(`[ai] provider=openai model=${getOpenAiModel()} destination=${destination} days=${nDays}`);
   } else {
-    console.log(`[ai] provider=offline (no OPENAI_API_KEY) destination=${destination} days=${nDays}`);
+    console.log(`[ai] provider=offline (no GEMINI_API_KEY or OPENAI_API_KEY) destination=${destination} days=${nDays}`);
   }
 
   let days: AiPlanDay[];
-  let openAiUsed = false;
+  let llmUsed = false;
   try {
     const results = await Promise.all(
       chunks.map(async (chunk) => {
-        if (useOpenAi) {
+        // Try each configured LLM in order for this chunk.
+        for (const [name, generate] of [
+          ...(useGemini
+            ? ([
+                [
+                  "Gemini",
+                  (lean: boolean) => generateGeminiChunk(chunk, start, destination, prefs, lean, mustDoQueue),
+                ] as const,
+              ] as const)
+            : []),
+          ...(useOpenAi
+            ? ([
+                [
+                  "OpenAI",
+                  (lean: boolean) => generateOpenAiChunk(chunk, start, destination, prefs, lean, mustDoQueue),
+                ] as const,
+              ] as const)
+            : []),
+        ] as const) {
           try {
-            const openAiDays = await generateOpenAiChunk(chunk, start, destination, prefs, false, mustDoQueue);
-            openAiUsed = true;
-            return openAiDays;
+            const llmDays = await generate(false);
+            llmUsed = true;
+            return llmDays;
           } catch (err) {
             const msg = (err as Error).message;
             // Retry once, leaner — but only for bad output (invalid JSON /
             // structure / wrong dates). A timeout or HTTP error (bad key,
-            // rate limit, network) will not fix itself in seconds, and
-            // retrying it would double the wait (2 x 30s) before falling
-            // back; go straight to the offline chunk instead.
+            // rate limit / 429 daily limit, network) will not fix itself
+            // in seconds, and retrying it would double the wait (2 x 30s)
+            // before falling back; move on to the next provider instead.
             const badOutput = /invalid JSON|invalid plan structure|wrong dates|blank chunk/i.test(msg);
             if (badOutput) {
               try {
-                const retryDays = await generateOpenAiChunk(chunk, start, destination, prefs, true, mustDoQueue);
-                openAiUsed = true;
+                const retryDays = await generate(true);
+                llmUsed = true;
                 return retryDays;
               } catch (retryErr) {
                 console.warn(
-                  `[ai] OpenAI chunk failed for ${destination} (${(retryErr as Error).message}); using offline fallback for those days. First error: ${msg}`,
+                  `[ai] ${name} chunk failed for ${destination} (${(retryErr as Error).message}); trying the next provider / offline fallback. First error: ${msg}`,
                 );
               }
             } else {
               console.warn(
-                `[ai] OpenAI chunk failed for ${destination} (${msg}); using offline fallback for those days (no retry — timeout/HTTP errors do not recover by retrying).`,
+                `[ai] ${name} chunk failed for ${destination} (${msg}); trying the next provider / offline fallback (no retry — timeout/HTTP errors do not recover by retrying).`,
               );
             }
-            // Fall back to the offline generator for this chunk — never
-            // fail the whole trip for one bad chunk, and never show
-            // another city's plan: the offline chunk is city-matched.
-            return await generateOfflineChunk(chunk, start, kb, prefs, false, mustDoQueue);
           }
         }
+        // Fall back to the offline generator for this chunk — never fail
+        // the whole trip for one bad chunk, and never show another city's
+        // plan: the offline chunk is city-matched.
         try {
           return await generateOfflineChunk(chunk, start, kb, prefs, false, mustDoQueue);
         } catch {
@@ -743,7 +809,7 @@ export async function generateAiPlan(req: AiPlanRequest): Promise<AiPlanResponse
     throw new AiPlanError(502, "AI_PLAN_FAILED", `Could not generate a complete plan for ${destination} — please try again.`, true);
   }
 
-  const suggestedPlaces = openAiUsed ? suggestedFromDays(days) : kb.suggested;
+  const suggestedPlaces = llmUsed ? suggestedFromDays(days) : kb.suggested;
 
   return {
     destination,

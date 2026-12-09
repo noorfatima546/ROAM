@@ -75,23 +75,27 @@ The repo is currently **local only** (branch `main`, no remote, nothing pushed).
      ```
      Paste the printed line as the value. Never reuse the local dev secret (`dev-secret-change-me`) and never commit the generated secret to git.
    - `CORS_ORIGIN` = leave blank / a placeholder for now — you fill this in **after** the Vercel deploy in Step 5, then redeploy the API. The API will not accept browser requests from the Vercel site until this matches.
-   - `OPENAI_API_KEY` = optional, see Step 3b below. Leave unset for now if you want — ROAM still plans trips with its built-in offline planner.
+   - `GEMINI_API_KEY` = optional, see Step 3b below — the free primary LLM. Leave unset for now if you want — ROAM still plans trips with its built-in offline planner (and OpenAI if set).
 5. Deploy. The first build takes a few minutes. The API URL will be something like `https://roam-api-XXXX.onrender.com` — copy it; you need it in Step 4. (The `XXXX` part is whatever Render assigns; your real URL will have real characters there.)
 6. Check the deploy logs: Prisma generate/push and the seed must succeed. If Prisma generate fails, see Troubleshooting.
 
-## Step 3b — Enable real AI planning with OpenAI (optional, recommended for B2C)
+## Step 3b — Enable real AI planning with Gemini (free tier — primary, recommended for B2C)
 
 Without a key, ROAM plans trips with its built-in offline planner: curated day-by-day plans for Rome, Lisbon, Kyoto, Lahore and Porto, and a generic city-neutral plan for anywhere else. That works, but it is not a real LLM — it cannot plan a city it does not know in detail.
 
-With an OpenAI key, `POST /ai/plan` calls OpenAI (model `gpt-4o-mini` by default) instead, chunked at most 4 days per call, with the offline planner kept as a per-chunk fallback if OpenAI fails or times out — so a failed AI call never silently shows another city's plan.
+With a Gemini key, `POST /ai/plan` calls Gemini (model `gemini-2.5-flash` by default) instead, chunked at most 4 days per call, with OpenAI (if set) and then the offline planner kept as per-chunk fallbacks if Gemini fails or times out — so a failed AI call never silently shows another city's plan.
 
-1. Create a key at **https://platform.openai.com/api-keys** (sign in with your OpenAI account). This is billed to **your** OpenAI account — `gpt-4o-mini` costs cents per trip plan, not pounds.
+1. Create a **free** key at **Google AI Studio: https://aistudio.google.com/app/apikey** (sign in with your Google account — **no credit card needed**). The free tier has daily request limits that vary by model — check the quotas in AI Studio. Hitting the daily limit just falls back to the offline planner for that plan; it never breaks a trip.
 2. In Render → `roam-api` → **Environment**, add:
-   - `OPENAI_API_KEY` = the key you just created (paste it there — **never** put it in chat, in git, or in a `.env` file you commit)
-   - `OPENAI_MODEL` = `gpt-4o-mini` (optional — that is the default if you leave it unset)
+   - `GEMINI_API_KEY` = the key you just created (paste it there — **never** put it in chat, in git, or in a `.env` file you commit)
+   - `GEMINI_MODEL` = `gemini-2.5-flash` (optional — that is the default if you leave it unset)
 3. Save — Render redeploys the API.
-4. How to tell it worked: create a trip for a city the offline planner does **not** know in detail — e.g. **Marrakech** — and ask ROAM AI to plan it. With OpenAI enabled you get a real Marrakech plan (Jemaa el-Fnaa, Koutoubia, souks…); without the key you get the generic "old town / main square" plan. The API also logs `provider=openai` vs `provider=offline` in the Render logs for each plan.
-5. To go back to the offline planner, delete `OPENAI_API_KEY` from Render and redeploy — no code change needed.
+4. How to tell it worked: create a trip for a city the offline planner does **not** know in detail — e.g. **Marrakech** — and ask ROAM AI to plan it. With Gemini enabled you get a real Marrakech plan (Jemaa el-Fnaa, Koutoubia, souks…); without the key you get the generic "old town / main square" plan. The API also logs `provider=gemini` vs `provider=openai` vs `provider=offline` in the Render logs for each plan.
+5. To go back to the offline planner, delete `GEMINI_API_KEY` from Render and redeploy — no code change needed.
+
+### OpenAI as an optional fallback (paid — not the primary)
+
+OpenAI was the first LLM integrated, and it is kept as a fallback if Gemini is unset or a Gemini chunk fails. OpenAI has **no permanent free tier** and requires a payment method, so it is not the primary for a free build. If you want it as well: create a key at **https://platform.openai.com/api-keys** (billed to your OpenAI account — `gpt-4o-mini` costs cents per trip plan), add `OPENAI_API_KEY` (and optionally `OPENAI_MODEL` = `gpt-4o-mini`, the default) in Render → `roam-api` → Environment, and redeploy. Provider order is Gemini → OpenAI → offline.
 
 ## Step 4 — Create the Vercel project (frontend)
 
@@ -146,7 +150,7 @@ Work through this on the live Vercel URL, in order. Tick each one off:
 - [ ] **Trips load:** My Trips shows **5 trips** (Rome, Lisbon, Kyoto, Lahore, Porto).
 - [ ] **Day-by-day timeline:** open the **Rome** trip, Day 1 shows **09:00 Sant'Eustachio Il Caffè, 10:00 Pantheon, 12:30 Roscioli Salumeria**.
 - [ ] **AI plan:** create a test trip for **Porto, 10–20 Dec 2027 (11 days)** with preferences — it should generate 11 days of plan without timing out. (Delete the test trip afterwards if you do not want it.)
-- [ ] **Real AI (if you set `OPENAI_API_KEY` in Step 3b):** create a test trip for **Marrakech** — a city the offline planner does not know in detail — and ask ROAM AI to plan it. You should get a real Marrakech plan (Jemaa el-Fnaa, Koutoubia, souks…), not the generic "old town / main square" plan. Without the key, the generic plan is expected.
+- [ ] **Real AI (if you set `GEMINI_API_KEY` in Step 3b):** create a test trip for **Marrakech** — a city the offline planner does not know in detail — and ask ROAM AI to plan it. You should get a real Marrakech plan (Jemaa el-Fnaa, Koutoubia, souks…), not the generic "old town / main square" plan. Without the key, the generic plan is expected. (OpenAI, if set, is the fallback after Gemini.)
 - [ ] **City-matched cover:** the **Lahore** trip cover is the **Badshahi Mosque**, not a generic/wrong-city photo.
 - [ ] **Add to itinerary:** from Saved Places, pick a place → **Add to itinerary**, choose a day/time → it appears in that trip day's timeline.
 - [ ] **Budget expense:** open Rome → Budget → add an expense (e.g. €10 Food) → the spent total goes up; delete it → it goes back down.

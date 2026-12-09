@@ -57,6 +57,50 @@ const COVERS: Record<string, Cover> = {
       "https://commons.wikimedia.org/wiki/Special:FilePath/M%C3%BCnchen%20-%20Marienplatz.jpg?width=1600",
     label: "Marienplatz, Munich",
   },
+  // Uganda — Murchison Falls on the Nile (public domain, Rharnisch).
+  // Verified HTTP 200 on 9 Dec 2026 and visually confirmed: the falls
+  // gorge in green forest, Uganda. Noor's Uganda trip (Kampala) had the
+  // neutral cover because Uganda had no entry here. "kampala" is an
+  // alias for the same photo — the trip's places are all in Kampala.
+  uganda: {
+    coverKey: "uganda-murchison-falls",
+    coverUrl:
+      "https://commons.wikimedia.org/wiki/Special:FilePath/Murchison%20Falls2.jpg?width=1600",
+    label: "Murchison Falls, Uganda",
+  },
+  kampala: {
+    coverKey: "uganda-murchison-falls",
+    coverUrl:
+      "https://commons.wikimedia.org/wiki/Special:FilePath/Murchison%20Falls2.jpg?width=1600",
+    label: "Murchison Falls, Uganda",
+  },
+  // Berlin — Brandenburg Gate at night (Stamatis Giotis, 2024).
+  // Verified HTTP 200 on 9 Dec 2026 and visually confirmed: the Gate
+  // lit up at night, Berlin. Noor's Berlin trip had the neutral cover.
+  berlin: {
+    coverKey: "berlin-brandenburg-gate",
+    coverUrl:
+      "https://commons.wikimedia.org/wiki/Special:FilePath/Brandenburg%20Gate%20Berlin.jpg?width=1600",
+    label: "Brandenburg Gate, Berlin",
+  },
+  // Brazil — the trip Noor created as "brazil" is actually Salvador,
+  // Bahia (its Gemini plan is Pelourinho, Mercado Modelo, Farol da
+  // Barra, all Salvador). Cover is Largo do Pelourinho, Salvador
+  // (Paul R. Burley, CC BY-SA 4.0). Verified HTTP 200 on 9 Dec 2026
+  // and visually confirmed: colourful colonial houses, Pelourinho.
+  // "salvador" is an alias for the same photo.
+  brazil: {
+    coverKey: "brazil-salvador-pelourinho",
+    coverUrl:
+      "https://commons.wikimedia.org/wiki/Special:FilePath/Largo%20do%20Pelourinho%20Salvador%202019-9754%20(cropped).jpg?width=1600",
+    label: "Pelourinho, Salvador, Brazil",
+  },
+  salvador: {
+    coverKey: "brazil-salvador-pelourinho",
+    coverUrl:
+      "https://commons.wikimedia.org/wiki/Special:FilePath/Largo%20do%20Pelourinho%20Salvador%202019-9754%20(cropped).jpg?width=1600",
+    label: "Pelourinho, Salvador, Brazil",
+  },
 };
 
 export const NEUTRAL_COVER: Cover = {
@@ -76,4 +120,16 @@ export function getCoverForCity(city: string): Cover {
 
 export function knownCoverCities(): string[] {
   return Object.keys(COVERS);
+}
+
+/** Which city a cover URL belongs to, if it is one of ROAM's known
+ *  covers — used to reject a stored cover that belongs to another city
+ *  (e.g. a Rome Colosseum cover saved onto a Munich trip). */
+const COVER_OWNER: Record<string, string> = Object.fromEntries(
+  Object.entries(COVERS).map(([city, c]) => [c.coverUrl as string, city]),
+);
+
+export function coverCityForUrl(url: string | null | undefined): string | undefined {
+  if (!url) return undefined;
+  return COVER_OWNER[url];
 }

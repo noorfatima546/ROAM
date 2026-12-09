@@ -22,6 +22,11 @@ export const COVERS: Record<string, string> = {
   Lahore: "https://commons.wikimedia.org/wiki/Special:FilePath/Badshahi%20Mosque%20July%201%202005%20pic26%20by%20Ali%20Imran.jpg?width=1600", // Badshahi Mosque (Wikimedia, verified 200). The old Unsplash URL photo-1568495286054 returned 404 — never use it again.
   Porto: "https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=1200&q=80", // Dom Luís I bridge, Porto
   Munich: "https://commons.wikimedia.org/wiki/Special:FilePath/M%C3%BCnchen%20-%20Marienplatz.jpg?width=1600", // Marienplatz at night (Wikimedia, verified 200 + visually confirmed 9 Dec 2026).
+  Uganda: "https://commons.wikimedia.org/wiki/Special:FilePath/Murchison%20Falls2.jpg?width=1600", // Murchison Falls, Uganda (Wikimedia, verified 200 + visually confirmed 9 Dec 2026).
+  Kampala: "https://commons.wikimedia.org/wiki/Special:FilePath/Murchison%20Falls2.jpg?width=1600", // Same photo — the Uganda trip's places are all in Kampala.
+  Berlin: "https://commons.wikimedia.org/wiki/Special:FilePath/Brandenburg%20Gate%20Berlin.jpg?width=1600", // Brandenburg Gate at night (Wikimedia, verified 200 + visually confirmed 9 Dec 2026).
+  Brazil: "https://commons.wikimedia.org/wiki/Special:FilePath/Largo%20do%20Pelourinho%20Salvador%202019-9754%20(cropped).jpg?width=1600", // Pelourinho, Salvador — Noor's "brazil" trip is actually Salvador, Bahia (Wikimedia, verified 200 + visually confirmed 9 Dec 2026).
+  Salvador: "https://commons.wikimedia.org/wiki/Special:FilePath/Largo%20do%20Pelourinho%20Salvador%202019-9754%20(cropped).jpg?width=1600", // Same photo as Brazil.
 };
 // Neutral placeholder for cities ROAM has no photo of — a generic travel
 // flat-lay, never another city's photo.
@@ -47,6 +52,9 @@ const COVER_OWNER: Record<string, string> = {
   [COVERS.Porto]: "porto",
   "https://commons.wikimedia.org/wiki/Special:FilePath/Puente%20Don%20Luis%20I%2C%20Oporto%2C%20Portugal%2C%202012-05-09%2C%20DD%2013.JPG?width=1600": "porto",
   [COVERS.Munich]: "munich",
+  [COVERS.Uganda]: "uganda",
+  [COVERS.Berlin]: "berlin",
+  [COVERS.Brazil]: "brazil",
 };
 // A live trip's stored coverUrl can be stale or wrong (e.g. a Lahore trip
 // saved with the old dead Unsplash URL, or a Rome Colosseum cover saved

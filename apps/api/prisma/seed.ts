@@ -203,6 +203,18 @@ async function main() {
     const existing = await prisma.inboxItem.findFirst({ where: { name: item.name, city: item.city } });
     if (!existing) await prisma.inboxItem.create({ data: { ...item, userId: noor.id } });
   }
+  // Repair: an inbox item with status "saved" must have a Saved Place —
+  // the seeded Camellia Tea House used to be "saved" in the Inbox but
+  // missing from Saved Places, so confirming it could never show up there.
+  // The confirm endpoint dedups by name+city, so this never duplicates.
+  for (const item of inbox.filter((i) => i.status === "saved")) {
+    const place = await prisma.savedPlace.findFirst({ where: { name: item.name, city: item.city } });
+    if (!place) {
+      await prisma.savedPlace.create({
+        data: { name: item.name, city: item.city, category: item.category, address: item.address, cost: item.cost, notes: item.notes, userId: noor.id },
+      });
+    }
+  }
 
   // --- Reminders (11) ---
   const reminders = [
@@ -278,7 +290,8 @@ async function main() {
   console.log("Seed complete:");
   console.log(`  users: Noor (${noor.email}) + Sara`);
   console.log(`  trips: Rome, Lisbon, Kyoto, Lahore, Porto (11-day AI plan generated offline)`);
-  console.log(`  buddies: ${Object.keys(travellerIds).length}, reminders: 11, saved places: 8`);
+  const placeCount = await prisma.savedPlace.count();
+  console.log(`  buddies: ${Object.keys(travellerIds).length}, reminders: 11, saved places: ${placeCount}`);
 }
 
 main()

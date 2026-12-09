@@ -46,8 +46,13 @@ function mapSeedItem(i: (typeof INBOX_ITEMS)[number]): UiItem {
 const SEED_ITEMS = INBOX_ITEMS.map(mapSeedItem);
 
 export default function Inbox() {
-  const [items, setItems] = useState<UiItem[]>(SEED_ITEMS);
+  // Start empty with a loading state — never flash the seed items as if
+  // they were the user's inbox. Seed items are only shown, clearly
+  // labelled, when the live API cannot be reached (not signed in, or the
+  // API is down); anything added while offline is not saved.
+  const [items, setItems] = useState<UiItem[]>([]);
   const [live, setLive] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [input, setInput] = useState("");
   const [notice, setNotice] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -57,29 +62,43 @@ export default function Inbox() {
   useEffect(() => {
     (async () => {
       try {
-        if (!(await ensureDemoSession())) return;
+        if (!(await ensureDemoSession())) {
+          setItems(SEED_ITEMS);
+          setNotice("You're not signed in, so this is example data — sign in to use your live inbox. Anything you add here won't be saved.");
+          return;
+        }
         const list = await getInbox();
         setItems(list.map(mapLiveItem));
         setLive(true);
-      } catch { /* API down — keep seed data */ }
+      } catch {
+        setItems(SEED_ITEMS);
+        setNotice("Couldn't reach the ROAM API — showing example items. Sign in and check your connection; anything you add here won't be saved.");
+      } finally {
+        setLoading(false);
+      }
     })();
   }, []);
 
   const steps = [
     { n: 1, title: "Drop it in", text: "Paste a link, screenshot or note you found elsewhere — Instagram, a blog, a friend's message." },
-    { n: 2, title: "Check it", text: "ROAM AI extracts the place name, category, address and cost. You review and fix anything wrong." },
+    { n: 2, title: "Check it", text: "ROAM AI tries to read the place name, category, address and cost from what you pasted. Instagram links on their own don't include the place name, so you may need to type it yourself. You review and fix anything wrong." },
     { n: 3, title: "Save it", text: "Confirm and it becomes a Saved Place — ready to add to any itinerary." },
   ];
 
   async function onAdd() {
     const raw = input.trim();
     if (!raw) return;
-    const isUrl = /^https?:\/\//i.test(raw) || /^(www\.|instagram\.com|tiktok\.com|facebook\.com)/i.test(raw);
-    const body = isUrl ? { sourceType: "link", sourceUrl: raw } : { sourceType: "note", text: raw };
+    // A paste can be a link plus the user's own words ("<instagram link>
+    // Roscioli in Rome") — send both, so the AI has something to read.
+    // A bare Instagram link carries no place name on its own.
+    const urlMatch = raw.match(/https?:\/\/\S+/i);
+    const rest = urlMatch ? raw.replace(urlMatch[0], "").trim() : "";
+    const body = urlMatch
+      ? { sourceType: "link", sourceUrl: urlMatch[0], ...(rest ? { text: rest } : {}) }
+      : { sourceType: "note", text: raw };
     setInput("");
     if (!live) {
-      setItems([{ id: `i${Date.now()}`, source: "Pasted link", title: raw.slice(0, 60), category: "Place", status: "Needs review", detail: "AI is extracting name, category, address and cost…", image: FALLBACK_IMG, name: "", city: "", address: "", cost: "", notes: "" }, ...items]);
-      setNotice("Added locally — start the API to save it to your inbox.");
+      setNotice("Not saved — sign in and connect the API first, then add it again.");
       return;
     }
     try {
@@ -87,7 +106,7 @@ export default function Inbox() {
       setItems([mapLiveItem(res.item), ...items]);
       setNotice(res.prefilled
         ? `Added — AI recognised “${res.item.name}” in ${res.item.city}. Check it below.`
-        : "Added — we couldn't identify this place yet. Fill in the details when you check it.");
+        : "Added — we couldn't identify this place from the link alone. Fill in the name and city when you check it.");
     } catch (e) {
       setNotice(e instanceof ApiError ? `Couldn't save to the API: ${e.message}` : "Couldn't save to the API.");
     }
@@ -109,25 +128,23 @@ export default function Inbox() {
       address: form.address.trim(), cost: form.cost.trim(), notes: form.notes.trim(),
     };
     setBusyId(i.id);
-    if (live) {
-      try {
-        // confirmInbox() takes no body, so post the field overrides via the
-        // generic api helper — the backend accepts them at confirm time.
-        const res = await api.post<{ item: any }>(`/inbox/${i.id}/confirm`, overrides);
-        setItems(items.map((x) => x.id === i.id ? { ...mapLiveItem(res.item), detail: "Confirmed and saved to Saved Places." } : x));
-        setEditingId(null);
-        setNotice(`“${overrides.name}” saved to Saved Places.`);
-      } catch (e) {
-        setNotice(e instanceof ApiError ? `Couldn't confirm: ${e.message}` : "Couldn't confirm.");
-      } finally {
-        setBusyId(null);
-      }
+    if (!live) {
+      setNotice("Not saved — sign in and connect the API first, then confirm it again.");
+      setBusyId(null);
       return;
     }
-    setItems(items.map((x) => x.id === i.id ? { ...x, ...overrides, category: cap(overrides.category), title: `${overrides.name} — ${overrides.city}`, status: "Saved", detail: "Confirmed and saved to Saved Places." } : x));
-    setEditingId(null);
-    setBusyId(null);
-    setNotice("Saved locally — start the API to save it to Saved Places.");
+    try {
+      // confirmInbox() takes no body, so post the field overrides via the
+      // generic api helper — the backend accepts them at confirm time.
+      const res = await api.post<{ item: any }>(`/inbox/${i.id}/confirm`, overrides);
+      setItems(items.map((x) => x.id === i.id ? { ...mapLiveItem(res.item), detail: "Confirmed and saved to Saved Places." } : x));
+      setEditingId(null);
+      setNotice(`“${overrides.name}” saved to Saved Places.`);
+    } catch (e) {
+      setNotice(e instanceof ApiError ? `Couldn't confirm: ${e.message}` : "Couldn't confirm.");
+    } finally {
+      setBusyId(null);
+    }
   }
 
   async function onDiscard(i: UiItem) {
@@ -151,9 +168,11 @@ export default function Inbox() {
       <div className="card p-5">
         <label className="label">Step 1 — Drop it in</label>
         <div className="flex gap-2"><input className="input" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") onAdd(); }} placeholder="Paste an Instagram link, or type a note…" /><button className="btn-primary" onClick={onAdd}>Add to inbox</button></div>
-        <p className="text-xs text-roam-muted mt-2">Or drop a screenshot / photo here (upload coming with the API).</p>
+        <p className="text-xs text-roam-muted mt-2">Tip: an Instagram link alone doesn&apos;t include the place name — paste the link, then type the place name and city after it (e.g. &ldquo;Roscioli in Rome&rdquo;) and AI can fill in the rest. Screenshots can&apos;t be read yet — please type the details.</p>
         {notice && <p className="text-sm text-emerald-700 mt-2">{notice}</p>}
+        {!live && !loading && <p className="text-sm mt-2"><Link href="/login" className="font-medium underline">Sign in</Link> to save finds to your live inbox.</p>}
       </div>
+      {loading && <div className="card p-8 text-center text-roam-muted">Loading your inbox…</div>}
       <div className="flex gap-2"><span className="pill">Needs review: {items.filter((i) => i.status === "Needs review").length}</span><span className="pill">Saved: {items.filter((i) => i.status === "Saved").length}</span></div>
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
         {sorted.map((i) => (

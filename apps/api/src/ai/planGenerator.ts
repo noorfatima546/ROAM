@@ -22,11 +22,14 @@
 //  - days are chunked into groups of at most 4 days and generated in
 //    PARALLEL with Promise.all, so an 11-day Porto trip is 3 small chunks,
 //    not one giant call
-//  - a failed / blank chunk is retried ONCE with a leaner plan (fewer
-//    entries per day); if it still fails we fall back to the offline
-//    generator for that chunk (OpenAI path) and only throw a clear, typed
-//    error if even the offline chunk fails — the route returns
-//    502 { error: { code: "AI_PLAN_FAILED", retryable: true } }
+//  - a failed / blank chunk is retried ONCE (leaner for bad output,
+//    once after a 2.5s backoff for HTTP/timeout errors); if it still
+//    fails we fall back to the offline generator for that chunk, and
+//    only throw a clear, typed error if even the offline chunk fails —
+//    the route returns 502 { error: { code: "AI_PLAN_FAILED",
+//    retryable: true } }. After assembly, any day that came back fully
+//    generic while the rest of the trip used the LLM is re-attempted
+//    once with the LLM (the Uganda Day 5 guard, 9 Dec 2026).
 //
 // City rule (the Lahore/Rome bug): a plan must only contain places in the
 // requested destination city — never another city's places. The OpenAI
@@ -343,11 +346,50 @@ function isNightlifeTheme(mustDo: string): boolean {
 }
 
 function isNightlifeEntry(e: AiPlanDayEntry): boolean {
-  return e.category === "nightlife" || /club|nightlife|bar|dancing/i.test(`${e.title} ${e.place}`);
+  // Category is the reliable signal. For titles, "club"/"nightlife" count
+  // anywhere, but "bar"/"dancing" only in the TITLE — a café called
+  // "Dancing Cup" is not nightlife (Uganda Day 2: "Late Breakfast and
+  // Coffee" at Dancing Cup was wrongly classed as a club, which put it
+  // in two re-time buckets at once).
+  return (
+    e.category === "nightlife" ||
+    /club|nightlife/i.test(e.title) ||
+    /club|nightlife/i.test(e.place || "") ||
+    /bar|dancing/i.test(e.title)
+  );
 }
 
 function isSunsetEntry(e: AiPlanDayEntry): boolean {
   return /sunset/i.test(e.title);
+}
+
+/** A morning meal — breakfast, or a morning coffee. These belong in the
+ *  morning, never at night (Uganda Day 2: "Late Breakfast and Coffee"
+ *  at 21:00). */
+function isMorningMealEntry(e: AiPlanDayEntry): boolean {
+  return /breakfast|morning/i.test(e.title);
+}
+
+/** Places from the generic offline pool — a day whose every entry is
+ *  one of these is a generic day, not a real plan for the destination. */
+const GENERIC_PLACES = new Set([
+  "old town café",
+  "old town",
+  "main square",
+  "central food market",
+  "city museum",
+  "city viewpoint",
+  "food quarter",
+  "riverside park",
+  "old town bars",
+]);
+
+/** True when every entry on a day is a generic-pool entry. */
+export function isGenericDay(day: AiPlanDay): boolean {
+  return (
+    day.entries.length > 0 &&
+    day.entries.every((e) => GENERIC_PLACES.has((e.place || "").trim().toLowerCase()))
+  );
 }
 
 /** Real nightlife venues for cities ROAM knows, for honouring a nightlife
@@ -395,21 +437,39 @@ function sanitiseDay(day: AiPlanDay, prefs: TripPreferences, startHour0: number)
     entries = entries.filter((e) => !isNightlifeEntry(e) || e === keep);
   }
   // Timing violations that force a re-time even with nothing dropped.
+  // Nightlife before 20:00, sunset before 17:30, and — the Uganda bug —
+  // a morning meal (breakfast / morning coffee) scheduled at night
+  // (20:00+). A breakfast at 21:00 is wrong whatever the model said.
   if (
     entries.some((e) => isNightlifeEntry(e) && timeToMinutes(e.time) < 20 * 60) ||
-    entries.some((e) => isSunsetEntry(e) && timeToMinutes(e.time) < 17 * 60 + 30)
+    entries.some((e) => isSunsetEntry(e) && timeToMinutes(e.time) < 17 * 60 + 30) ||
+    entries.some((e) => isMorningMealEntry(e) && timeToMinutes(e.time) >= 20 * 60)
   ) {
     changed = true;
   }
   // Nothing wrong with this day — keep the model's own times untouched.
   if (!changed) return day;
-  // 3. Re-time: normal entries run sequentially from the day's start;
-  // sunset entries go last at 17:30+, nightlife last at 21:00+.
-  const normal = entries.filter((e) => !isNightlifeEntry(e) && !isSunsetEntry(e));
-  const sunsets = entries.filter(isSunsetEntry);
-  const nights = entries.filter(isNightlifeEntry);
+  // 3. Re-time: mis-timed morning meals go first at the day's start,
+  // then normal entries run sequentially; sunset entries go last at
+  // 17:30+, nightlife last at 21:00+. Buckets are assigned by
+  // precedence (morning meal > nightlife > sunset > normal) so an
+  // entry can never land in two buckets and be duplicated.
+  const morningMeals: AiPlanDayEntry[] = [];
+  const sunsets: AiPlanDayEntry[] = [];
+  const nights: AiPlanDayEntry[] = [];
+  const normal: AiPlanDayEntry[] = [];
+  for (const e of entries) {
+    if (isMorningMealEntry(e) && timeToMinutes(e.time) >= 20 * 60) morningMeals.push(e);
+    else if (isNightlifeEntry(e)) nights.push(e);
+    else if (isSunsetEntry(e)) sunsets.push(e);
+    else normal.push(e);
+  }
   let cursor = startHour0 * 60;
   const timed: AiPlanDayEntry[] = [];
+  for (const e of morningMeals) {
+    timed.push({ ...e, time: formatTime(cursor) });
+    cursor += e.durationMin + 15;
+  }
   for (const e of normal) {
     timed.push({ ...e, time: formatTime(cursor) });
     cursor += e.durationMin + 15;
@@ -897,59 +957,94 @@ export async function generateAiPlan(req: AiPlanRequest): Promise<AiPlanResponse
     console.log(`[ai] provider=offline (no GEMINI_API_KEY or OPENAI_API_KEY) destination=${destination} days=${nDays}`);
   }
 
+  // Try the configured LLMs in order for one chunk. Returns null when
+  // every provider failed for that chunk (the caller then falls back to
+  // the offline generator for it).
+  //
+  // Uganda Day 5 (9 Dec 2026): a 5-day trip is chunked [0-3] + [4]. The
+  // first chunk got a real Gemini plan; the last, single-day chunk fell
+  // back to the generic offline pool — so Day 5 was "Central food
+  // market / City museum / City viewpoint" while Days 1-4 were real
+  // Kampala places. The old code gave HTTP/timeout errors NO retry at
+  // all, so a transient failure on one parallel chunk (free-tier rate
+  // limit, a slow response, a 1-day-chunk hiccup) silently degraded
+  // exactly that day, with nothing distinguishing it in the logs.
+  // Two fixes: (1) an HTTP/timeout failure is retried once after a
+  // short backoff before moving on — a 429/timeout often clears in
+  // seconds, and one extra call is far cheaper than a generic day;
+  // (2) the generic-day guard below re-attempts any day that came
+  // back fully generic while the rest of the trip used the LLM.
+  const llmProviders = [
+    ...(useGemini
+      ? ([
+          [
+            "Gemini",
+            (chunk: number[], lean: boolean) =>
+              generateGeminiChunk(chunk, start, destination, prefs, lean, mustDoQueue),
+          ] as const,
+        ] as const)
+      : []),
+    ...(useOpenAi
+      ? ([
+          [
+            "OpenAI",
+            (chunk: number[], lean: boolean) =>
+              generateOpenAiChunk(chunk, start, destination, prefs, lean, mustDoQueue),
+          ] as const,
+        ] as const)
+      : []),
+  ] as const;
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  async function attemptLlmChunk(chunk: number[]): Promise<AiPlanDay[] | null> {
+    for (const [name, generate] of llmProviders) {
+      try {
+        const llmDays = await generate(chunk, false);
+        llmUsed = true;
+        return llmDays;
+      } catch (err) {
+        const msg = (err as Error).message;
+        const badOutput = /invalid JSON|invalid plan structure|wrong dates|blank chunk/i.test(msg);
+        if (badOutput) {
+          // Retry once, leaner, for bad output.
+          try {
+            const retryDays = await generate(chunk, true);
+            llmUsed = true;
+            return retryDays;
+          } catch (retryErr) {
+            console.warn(
+              `[ai] ${name} chunk failed for ${destination} (${(retryErr as Error).message}); trying the next provider / offline fallback. First error: ${msg}`,
+            );
+          }
+        } else {
+          // HTTP / timeout error: retry once after a short backoff —
+          // a free-tier 429 or a slow response often clears in seconds.
+          // Only then move on to the next provider.
+          console.warn(
+            `[ai] ${name} chunk failed for ${destination} (${msg}); retrying once after a backoff.`,
+          );
+          await sleep(2500);
+          try {
+            const retryDays = await generate(chunk, false);
+            llmUsed = true;
+            return retryDays;
+          } catch (retryErr) {
+            console.warn(
+              `[ai] ${name} chunk retry failed for ${destination} (${(retryErr as Error).message}); trying the next provider / offline fallback.`,
+            );
+          }
+        }
+      }
+    }
+    return null;
+  }
+
   let days: AiPlanDay[];
   let llmUsed = false;
   try {
     const results = await Promise.all(
       chunks.map(async (chunk) => {
-        // Try each configured LLM in order for this chunk.
-        for (const [name, generate] of [
-          ...(useGemini
-            ? ([
-                [
-                  "Gemini",
-                  (lean: boolean) => generateGeminiChunk(chunk, start, destination, prefs, lean, mustDoQueue),
-                ] as const,
-              ] as const)
-            : []),
-          ...(useOpenAi
-            ? ([
-                [
-                  "OpenAI",
-                  (lean: boolean) => generateOpenAiChunk(chunk, start, destination, prefs, lean, mustDoQueue),
-                ] as const,
-              ] as const)
-            : []),
-        ] as const) {
-          try {
-            const llmDays = await generate(false);
-            llmUsed = true;
-            return llmDays;
-          } catch (err) {
-            const msg = (err as Error).message;
-            // Retry once, leaner — but only for bad output (invalid JSON /
-            // structure / wrong dates). A timeout or HTTP error (bad key,
-            // rate limit / 429 daily limit, network) will not fix itself
-            // in seconds, and retrying it would double the wait (2 x 30s)
-            // before falling back; move on to the next provider instead.
-            const badOutput = /invalid JSON|invalid plan structure|wrong dates|blank chunk/i.test(msg);
-            if (badOutput) {
-              try {
-                const retryDays = await generate(true);
-                llmUsed = true;
-                return retryDays;
-              } catch (retryErr) {
-                console.warn(
-                  `[ai] ${name} chunk failed for ${destination} (${(retryErr as Error).message}); trying the next provider / offline fallback. First error: ${msg}`,
-                );
-              }
-            } else {
-              console.warn(
-                `[ai] ${name} chunk failed for ${destination} (${msg}); trying the next provider / offline fallback (no retry — timeout/HTTP errors do not recover by retrying).`,
-              );
-            }
-          }
-        }
+        const llmDays = await attemptLlmChunk(chunk);
+        if (llmDays) return llmDays;
         // Fall back to the offline generator for this chunk — never fail
         // the whole trip for one bad chunk, and never show another city's
         // plan: the offline chunk is city-matched.
@@ -972,6 +1067,30 @@ export async function generateAiPlan(req: AiPlanRequest): Promise<AiPlanResponse
   }
   if (days.length !== nDays || days.some((d) => d.entries.length === 0)) {
     throw new AiPlanError(502, "AI_PLAN_FAILED", `Could not generate a complete plan for ${destination} — please try again.`, true);
+  }
+
+  // Generic-day guard: if the LLM was used for the trip but one day came
+  // back fully generic (every entry from the offline generic pool — the
+  // Uganda Day 5 symptom), re-attempt that day alone with the LLM once
+  // before accepting it. A single-day re-attempt is cheap, and it is
+  // what the last chunk should have produced in the first place. If it
+  // fails again, keep the offline day — never fail the whole trip.
+  if (llmUsed) {
+    for (let i = 0; i < days.length; i++) {
+      if (!isGenericDay(days[i])) continue;
+      const dayIndex = Math.round(
+        (parseDate(days[i].date)!.getTime() - start.getTime()) / 86400000,
+      );
+      console.warn(
+        `[ai] generic day detected for ${destination} on ${days[i].date}; re-attempting with the LLM.`,
+      );
+      const retry = await attemptLlmChunk([dayIndex]);
+      if (retry && retry.length === 1 && !isGenericDay(retry[0])) {
+        days[i] = retry[0];
+        console.log(`[ai] generic day recovered for ${destination} on ${days[i].date}`);
+      }
+    }
+    days.sort((a, b) => a.date.localeCompare(b.date));
   }
 
   // Final pass over EVERY finished plan (LLM or offline): drop raw

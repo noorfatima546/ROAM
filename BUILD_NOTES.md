@@ -354,3 +354,49 @@ cover, and Create Trip still had Rome defaults. Root causes:
   inside it or recreates it.
 - **Deliberately not built:** no Vercel/Render/Neon setting changes; no B2B,
   payments, or booking checkout.
+
+## Uganda Day 5 generic + missing covers — 9 Dec 2026
+
+- **Bug 1 — Uganda Day 5 was generic:** Noor's Uganda trip (14–18 Mar 2027, 5 days) got real Gemini plans for Days 1–4 (Kampala: Prunes Café, Kasubi Tombs, Owino Market, Uganda Museum, Lubiri Palace, Nommo Gallery) but Day 5 (18 Mar) was the generic offline pool verbatim — "Local food market lunch / Central food market", "City museum / City museum", "Viewpoint at sunset / City viewpoint". Root cause (structural, from the code — no valid Gemini key exists in this VM and Render's logs for that generation were not available, so the exact transient error for that chunk is not proven): a 5-day trip is chunked [0–3] + [4] and generated in parallel, and HTTP/timeout errors got NO retry at all, so a transient failure on the one single-day chunk silently degraded exactly that day to generic, with nothing distinguishing it. Fix in `planGenerator.ts`: an HTTP/timeout chunk failure is retried once after a 2.5s backoff before the next provider/offline, and a new generic-day guard re-attempts any day that came back fully generic (every entry from the generic pool) while the rest of the trip used the LLM — if that re-attempt fails too, the offline day is kept, never failing the trip.
+- **Bug 2 — 21:00 breakfast:** Uganda Day 2 had "Late Breakfast and Coffee" at 21:00 at Dancing Cup. The sanitiser only fixed nightlife/sunset times. It now also moves morning-meal entries (breakfast / morning coffee) scheduled at 20:00+ to the start of the day. Found while fixing this: the place name "Dancing Cup" falsely matched the nightlife detector (`/dancing/` in the place), putting the entry in two re-time buckets and duplicating it — the detector now only matches bar/dancing in the title, and re-time buckets are assigned by precedence so an entry can never be duplicated.
+- **Bug 3 — no cover photo:** live trips showed coverKey "neutral" for Munich, Berlin, Brazil and Uganda. The Munich fix had added a Marienplatz cover, but trips created before it kept their stored "neutral". Now `serializeTrip` in `routes/trips.ts` returns the trip's own city cover whenever the stored cover is neutral/missing or belongs to another city (custom covers untouched, no migration needed). New verified covers (Wikimedia, HTTP 200, visually confirmed 9 Dec 2026) in `covers.ts` + `lib/data.ts`: Uganda/Kampala — Murchison Falls; Berlin — Brandenburg Gate at night; Brazil/Salvador — Largo do Pelourinho, Salvador (Noor's "brazil" trip is actually Salvador, Bahia — its plan is Pelourinho/Mercado Modelo/Farol da Barra).
+- **Verification (local, 9 Dec 2026):** root `npm run build` exit 0, web 22/22 pages, API `tsc` clean (one build failed on a stale `.next` trace file; clearing `.next` fixed it — not a code issue). Sanitiser test on the exact live Uganda days: "Late Breakfast and Coffee" 21:00 → 10:00, no duplicates, Day 5 correctly detected as generic. Stubbed-Gemini end-to-end test (fetch stub): single-day chunk failing once with HTTP 500 was retried and Day 5 became a real Kampala plan; failing twice (so Day 5 fell back to generic) was detected by the guard and recovered on re-attempt — zero generic entries in either run. Offline: Munich with the party must-do still gives 21:00 Club night at Rote Sonne; Lahore regression still correct (Badshahi Mosque, zero Rome words). Local API: new trips for uganda/berlin/brazil/munich/kampala/salvador all get their real coverKey; trips stored as neutral in the DB now return the real cover via the API. Local store re-seeded clean afterwards (5 trips). The successful live Gemini path was NOT tested with a real key in this VM — Noor must redeploy Render and regenerate the Uganda trip to verify Day 5 live.
+
+## Travel Inbox fixes — 9 Dec 2026 (Instagram link extracts nothing; saved items never reach Saved Places)
+
+- **Bug 1 — extraction was keyword-only:** `POST /inbox` only matched the
+  pasted link/text against 8 known places. Noor's Instagram Reel
+  (`instagram.com/reel/Cuw6M_ZuTML/`) has an opaque shortcode and no place
+  name, so it stored a blank needs-review draft — the "not working" symptom.
+  Now the route also tries LLM extraction (Gemini free tier, then OpenAI)
+  when the pasted text or link slug names a place; the model is told it
+  cannot fetch the link and must only use what was actually pasted, and
+  sentence-like "names" are rejected. A bare opaque reel link skips the LLM
+  call (nothing to read) and stays an honest blank draft. Camellia Tea House
+  added to the known-place list. The frontend now splits a paste into link +
+  the user's own words, and says plainly that Instagram links carry no place
+  name — type the name and city after the link.
+- **Bug 2 — saved inbox items never became Saved Places:** the seeded
+  Camellia Tea House (status "saved") had no Saved Place row, and confirm
+  created a new place every time (no dedup). Confirm now reuses an existing
+  place by name+city (case-insensitive) and repairs already-saved items, and
+  the seed creates a Saved Place for every saved-status inbox item. Seed
+  now reports the real place count instead of hardcoded 8.
+- **Bug 3 — silent seed fallback:** the Inbox page started on seed items and
+  stayed there when not signed in / API down, while Add/Confirm pretended to
+  work locally. It now starts empty with a loading state, shows a clear
+  sign-in / API-unreachable notice, and refuses to add/confirm while offline.
+- **Verification (local, 9 Dec 2026):** root `npm run build` exit 0, web
+  22/22 pages, API `tsc` clean. Known Instagram Roscioli link → prefilled
+  (extraction=known); unknown reel link → honest blank draft
+  (extraction=none, no invented details); link + "Camellia Tea House in
+  Kyoto, Gion" → Camellia prefilled; confirm Roscioli → place reused
+  (alreadySaved, places stayed 8); confirm Camellia → created once,
+  re-confirm reused it; discard removed the item; invalid Gemini key →
+  honest draft in 0.5s, no crash. Re-seed: Camellia now in Saved Places
+  (9 places, count 1), inbox back to the 4 seeded items. The successful
+  Gemini extraction path was NOT tested live (no valid key in VM) — with a
+  real key, a pasted place name in the text is extracted by the LLM.
+- **Honest limit, unchanged:** Instagram/TikTok cannot be scraped — a link
+  with no place name in the URL or accompanying text cannot be identified
+  by any means; Noor types the name and city, then confirms.

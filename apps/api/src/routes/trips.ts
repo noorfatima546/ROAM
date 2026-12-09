@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { authMiddleware, AuthRequest } from "../auth";
-import { getCoverForCity } from "../covers";
+import { coverCityForUrl, getCoverForCity } from "../covers";
 import { prisma, parseJson } from "../db";
 
 export const tripsRouter = Router();
@@ -20,6 +20,24 @@ const createTripSchema = z.object({
 });
 
 function serializeTrip(t: any) {
+  // Effective cover: a trip saved before its city had a real cover (e.g.
+  // Munich, Berlin, Uganda — all stored as "neutral") must show the
+  // city's real photo once one exists, without a migration and without
+  // rewriting the stored row. A custom/uploaded cover is never replaced.
+  // A stored cover that belongs to another city is also wrong — use the
+  // trip's own city cover instead.
+  const storedKey = t.coverKey as string | undefined;
+  const storedUrl = t.coverUrl as string | null | undefined;
+  const cityName = (t.city ?? t.destination ?? "").trim().toLowerCase();
+  const cityCover = getCoverForCity(t.city ?? t.destination ?? "");
+  const storedOwner = coverCityForUrl(storedUrl);
+  const storedIsOwnCity =
+    storedKey && storedKey !== "neutral" && storedUrl && (!storedOwner || storedOwner === cityName);
+  const effective = storedIsOwnCity
+    ? { coverKey: storedKey, coverUrl: storedUrl }
+    : cityCover.coverKey !== "neutral"
+      ? { coverKey: cityCover.coverKey, coverUrl: cityCover.coverUrl }
+      : { coverKey: "neutral", coverUrl: null };
   return {
     id: t.id,
     title: t.title,
@@ -29,8 +47,8 @@ function serializeTrip(t: any) {
     startDate: t.startDate,
     endDate: t.endDate,
     budgetTotalEur: t.budgetTotalEur,
-    coverKey: t.coverKey,
-    coverUrl: t.coverUrl,
+    coverKey: effective.coverKey,
+    coverUrl: effective.coverUrl,
     ownerId: t.ownerId,
     createdAt: t.createdAt,
     members: (t.members ?? []).map((m: any) => ({

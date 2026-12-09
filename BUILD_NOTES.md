@@ -273,3 +273,28 @@ cover, and Create Trip still had Rome defaults. Root causes:
   test in DEPLOY.md Step 3b.**
 - **Deliberately not built:** B2B, payments/billing, in-app booking
   checkout, email sending; no Vercel/Render/Neon setting changes.
+
+## Inter font fix — 9 Dec 2026 (Figma typography, still bold live)
+
+- **Root cause:** Inter was only *named* in `globals.css` and `tailwind.config.js`
+  (`fontFamily sans: ["Inter", ...]`) but never actually loaded — `layout.tsx`
+  had no `next/font/google` import and no Google Fonts `<link>`. Browsers fell
+  back to system-ui/Segoe UI, which renders semibold (600) as heavy/bold on
+  many systems. The earlier design pass (143dad0) correctly removed all
+  `font-bold` uses, but without the real font the site still looked bold.
+- **Fix (apps/web only):** `layout.tsx` now loads Inter via `next/font/google`
+  with weights **400, 500, 600 only** (never 700/800/900) and applies the
+  `--font-inter` variable to `<body>`; `globals.css` and `tailwind.config.js`
+  use `var(--font-inter)` first. Body is weight 400, headings 600, muted
+  `#667085` body / navy `#172B4D` headings only — same Figma sizes as before
+  (page-title 30px, section 20px, card 16px). Last remaining 700 removed:
+  `BudgetCharts.tsx` donut SVG `fontWeight="700"` → `600`.
+- **Verification (local, 9 Dec 2026):** root `npm run build` exit 0, web
+  22/22 pages, API `tsc` clean. Built output contains real Inter woff2 files
+  (`.next/static/media/*.woff2`), CSS defines `--font-inter` and the body
+  renders with class `__variable_385252`; production server `/` and `/trips`
+  both HTTP 200; served CSS contains **0× `font-weight:700`** (600 present).
+  **Live Vercel was NOT verified** — Noor must redeploy Vercel to the latest
+  `main` commit to see it; a stale deployment will still look bold.
+- **Deliberately not built:** no layout/feature/copy/data changes; no AI,
+  trips, booking, or Vercel/Render setting changes.

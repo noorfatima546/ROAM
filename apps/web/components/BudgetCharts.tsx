@@ -8,7 +8,7 @@ export function Donut({ spent, total, estimated }: { spent: number; total: numbe
       <svg width="180" height="180" viewBox="0 0 180 180" role="img" aria-label={`€${spent} of €${total} spent`}>
         <circle cx="90" cy="90" r={r} fill="none" stroke="#EEF2F7" strokeWidth="18" />
         <circle cx="90" cy="90" r={r} fill="none" stroke="#5478A5" strokeWidth="18" strokeDasharray={`${c * pct} ${c}`} strokeLinecap="round" transform="rotate(-90 90 90)" />
-        <text x="90" y="86" textAnchor="middle" fontSize="22" fontWeight="700" fill="#172B4D">€{spent}</text>
+        <text x="90" y="86" textAnchor="middle" fontSize="22" fontWeight="600" fill="#172B4D">€{spent}</text>
         <text x="90" y="106" textAnchor="middle" fontSize="12" fill="#667085">of €{total}</text>
       </svg>
       <div className="space-y-2 text-sm">

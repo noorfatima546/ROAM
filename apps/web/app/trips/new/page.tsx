@@ -16,7 +16,10 @@ export default function CreateTrip() {
   const [travellers, setTravellers] = useState("2");
   const [pace, setPace] = useState("Relaxed");
   const [interests, setInterests] = useState<string[]>(["Food", "History"]);
-  const [budgetDay, setBudgetDay] = useState("80");
+  // TOTAL trip budget — the whole trip, including flights + hotel. This is
+  // the number Noor enters (9 Dec 2026); per-day is only ever derived
+  // from it (total ÷ days) and shown, never entered on its own.
+  const [budgetTotal, setBudgetTotal] = useState("400");
   const [style, setStyle] = useState("Relaxed");
   const [mornings, setMornings] = useState("Slow — after 9am");
   const [food, setFood] = useState("Local restaurants & markets");
@@ -28,7 +31,14 @@ export default function CreateTrip() {
 
   const toggle = (v: string) => setInterests(interests.includes(v) ? interests.filter((x) => x !== v) : [...interests, v]);
 
-  // Backend contract: POST /ai/plan { destination, startDate, endDate, preferences: { pace: Relaxed|Balanced|Packed, interests (min 2), budgetPerDay, style, mornings, food, mustDos[], avoid[] } }
+  const tripDays = Math.max(1, Math.round((new Date(end).getTime() - new Date(start).getTime()) / 86400000) + 1);
+  const totalBudgetNum = Number(budgetTotal) || 400;
+  const perDayNum = Math.round(totalBudgetNum / tripDays);
+
+  // Backend contract: POST /ai/plan { destination, startDate, endDate, preferences: { pace: Relaxed|Balanced|Packed, interests (min 2), totalBudget, budgetPerDay, style, mornings, food, mustDos[], avoid[] } }
+  // totalBudget is the TOTAL for the whole trip, including flights + hotel — the AI must never treat it as a per-day amount. budgetPerDay is the
+  // derived daily allowance (total ÷ days), sent for backward compatibility.
+  // -> { plan: { destination, startDate, endDate, days: [{ date, entries: [{ time, title, place, durationMin, costEur, category, notes }] }], suggestedPlaces: [{ name, category, cost }], budgetEstimate: { totalBudgetEur, perDayEur, flightsEur, stayEur, foodEur, transportEur, sightsEur, otherEur, activitiesCostEur } } }
   // -> { plan: { destination, startDate, endDate, days: [{ date, entries: [{ time, title, place, durationMin, costEur, category, notes }] }], suggestedPlaces: [{ name, category, cost }] } }
   // Normalised here to the page's UI shape { places, days: [{ day, date, entries: [{ time, title, kind, durationMin, cost }] }] }.
   const splitList = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
@@ -46,12 +56,13 @@ export default function CreateTrip() {
       const raw = await generateAiPlan({
         destination: city, startDate: start, endDate: end,
         preferences: {
-          pace: apiPace, interests, budgetPerDay: Number(budgetDay) || 80, style, mornings, food,
+          pace: apiPace, interests, totalBudget: totalBudgetNum, budgetPerDay: perDayNum, style, mornings, food,
           mustDos: splitList(mustDos), avoid: splitList(avoid),
         },
       });
       setPlan({
         source: "live",
+        budgetEstimate: raw.budgetEstimate || null,
         places: (raw.suggestedPlaces || []).map((p: any) => ({ name: p.name, category: p.category, cost: p.costEur ?? p.cost })),
         days: (raw.days || []).map((d: any, i: number) => ({
           day: i + 1, date: d.date,
@@ -81,8 +92,7 @@ export default function CreateTrip() {
     setLoading(true); setError("");
     try {
       if (!(await ensureDemoSession())) throw new Error(DEMO_LOGIN_ERROR);
-      const days = Math.max(1, Math.round((new Date(end).getTime() - new Date(start).getTime()) / 86400000) + 1);
-      const trip = await createTrip({ title: `${city} trip`, destination: city, city, startDate: start, endDate: end, budgetTotalEur: (Number(budgetDay) || 80) * days });
+      const trip = await createTrip({ title: `${city} trip`, destination: city, city, startDate: start, endDate: end, budgetTotalEur: totalBudgetNum });
       router.push(`/trips/${trip.id}`);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Couldn't save the trip — the ROAM API is unreachable. Check your connection and try again.");
@@ -123,7 +133,11 @@ export default function CreateTrip() {
           <div><label className="label">Pace</label><div className="flex gap-2">{["Slow", "Relaxed", "Packed"].map((p) => <button key={p} onClick={() => setPace(p)} className={pace === p ? "btn-primary !py-2" : "btn-ghost"}>{p}</button>)}</div></div>
           <div><label className="label">Interests — pick at least 2</label><div className="flex flex-wrap gap-2">{INTERESTS.map((i) => <button key={i} onClick={() => toggle(i)} className={interests.includes(i) ? "btn-primary !py-1.5 !px-3" : "btn-ghost !py-1.5 !px-3"}>{i}</button>)}</div>{interests.length < 2 && <p className="text-xs text-amber-700 mt-2">Pick at least 2 interests so AI can suggest the right places.</p>}</div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className="label">Budget / day (€)</label><input className="input" value={budgetDay} onChange={(e) => setBudgetDay(e.target.value)} /></div>
+            <div>
+              <label className="label">Total trip budget (€) — whole trip, including flights + hotel</label>
+              <input className="input" value={budgetTotal} onChange={(e) => setBudgetTotal(e.target.value)} placeholder="e.g. 800" />
+              <p className="text-xs text-roam-muted mt-1">That&apos;s ≈ €{perDayNum}/day over {tripDays} {tripDays === 1 ? "day" : "days"}. Flights + hotel come out of this total — they&apos;re not on top of it.</p>
+            </div>
             <div><label className="label">Travel style</label><select className="input" value={style} onChange={(e) => setStyle(e.target.value)}><option>Relaxed</option><option>Culture-first</option><option>Food-first</option><option>Budget</option><option>Luxury</option></select></div>
             <div><label className="label">Mornings</label><select className="input" value={mornings} onChange={(e) => setMornings(e.target.value)}><option>Slow — after 9am</option><option>Early — before 8am</option><option>Flexible</option></select></div>
             <div><label className="label">Food</label><select className="input" value={food} onChange={(e) => setFood(e.target.value)}><option>Local restaurants &amp; markets</option><option>Street food</option><option>Fine dining</option><option>Vegetarian-friendly</option></select></div>
@@ -141,7 +155,18 @@ export default function CreateTrip() {
             <img src={coverFor(city)} alt={`${city} cover`} className="w-full h-44 object-cover" />
             <div className="p-6">
               <h2 className="section-title">{city} — AI-suggested plan</h2>
-              <p className="text-sm text-roam-muted mt-1">{start} – {end} · {pace} pace · €{budgetDay}/day · {interests.join(", ")}</p>
+              <p className="text-sm text-roam-muted mt-1">{start} – {end} · {pace} pace · €{totalBudgetNum} total trip budget (≈ €{perDayNum}/day, flights + hotel included) · {interests.join(", ")}</p>
+              {plan.budgetEstimate && (
+                <div className="mt-4 rounded-xl bg-slate-50 p-4">
+                  <h3 className="font-semibold">Budget estimate — €{plan.budgetEstimate.totalBudgetEur ?? totalBudgetNum} total</h3>
+                  <p className="text-xs text-roam-muted mt-1">Adds up to your total trip budget. Flights + hotel are an estimated allowance inside the total, not live prices.</p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-3 text-sm">
+                    {[["Flights", plan.budgetEstimate.flightsEur], ["Stay", plan.budgetEstimate.stayEur], ["Food", plan.budgetEstimate.foodEur], ["Transport", plan.budgetEstimate.transportEur], ["Sights", plan.budgetEstimate.sightsEur], ["Other", plan.budgetEstimate.otherEur]].map(([label, value]) => (
+                      <p key={label as string} className="flex justify-between gap-2"><span className="text-roam-muted">{label}</span><span className="font-semibold">€{value as number}</span></p>
+                    ))}
+                  </div>
+                </div>
+              )}
               <h3 className="font-semibold mt-5 mb-2">Suggested places</h3>
               <div className="flex flex-wrap gap-2">{(plan.places || []).map((p: any, i: number) => <span key={i} className="pill !py-1.5 !px-3">{p.name} · {p.category}{p.cost !== undefined ? ` · €${p.cost}` : ""}</span>)}</div>
               <h3 className="font-semibold mt-5 mb-2">Day-by-day (review &amp; edit after creating)</h3>
@@ -158,8 +183,7 @@ export default function CreateTrip() {
                   setLoading(true); setError("");
                   try {
                     if (!(await ensureDemoSession())) throw new Error(DEMO_LOGIN_ERROR);
-                    const days = Math.max(1, Math.round((new Date(end).getTime() - new Date(start).getTime()) / 86400000) + 1);
-                    const trip = await createTrip({ title: `${city} trip`, destination: city, city, startDate: start, endDate: end, budgetTotalEur: (Number(budgetDay) || 80) * days });
+                    const trip = await createTrip({ title: `${city} trip`, destination: city, city, startDate: start, endDate: end, budgetTotalEur: totalBudgetNum });
                     for (const d of plan.days || []) {
                       for (const e of d.entries || []) {
                         await addItinerary(trip.id, { date: d.date, time: e.time, title: e.title, place: e.place || e.title, durationMin: e.durationMin, costEur: e.cost, category: e.kind || "sightseeing", notes: e.notes });

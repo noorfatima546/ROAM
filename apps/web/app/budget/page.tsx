@@ -17,7 +17,12 @@ type BudgetView = {
 type Expense = { id: string; tripId: string; label: string; amount: number; category: string; payer: string; date?: string; note?: string };
 
 const CAT_LABELS: Record<string, string> = {
-  Stay: "Stays", Food: "Food", Transport: "Transport", Sights: "Sights", Other: "Other",
+  Stay: "Stays", Food: "Food", Transport: "Transport", Sights: "Sights", Other: "Other", Flights: "Flights",
+};
+type BudgetEstimateView = {
+  totalBudgetEur: number | null; perDayEur: number | null;
+  flightsEur: number; stayEur: number; foodEur: number; transportEur: number; sightsEur: number; otherEur: number;
+  activitiesCostEur: number; note: string;
 };
 // Backend perCategory keys are the display categories (Stay|Food|Transport|
 // Sights|Other). Legacy seed keys (food/sightseeing/…) are normalised to those.
@@ -68,6 +73,10 @@ export default function Budget() {
   const [trip, setTrip] = useState<Trip>(TRIPS[0]);
   const [budget, setBudget] = useState<BudgetView>(seedBudgetFor(TRIPS[0]).budget);
   const [expenses, setExpenses] = useState<Expense[]>(seedBudgetFor(TRIPS[0]).expenses);
+  // Whole-trip budget estimate (Flights / Stay / Food / Transport /
+  // Sights / Other) from the live API — adds up to the total budget.
+  // Flights + Stay are an estimated allowance, not live prices.
+  const [estimate, setEstimate] = useState<BudgetEstimateView | null>(null);
   const [live, setLive] = useState(false);
   const [notice, setNotice] = useState("");
   const [label, setLabel] = useState("");
@@ -80,11 +89,12 @@ export default function Budget() {
   const [deleting, setDeleting] = useState<Record<string, boolean>>({});
 
   async function loadBudget(t: Trip, isLive: boolean) {
-    if (!isLive) { const s = seedBudgetFor(t); setBudget(s.budget); setExpenses(s.expenses); return; }
+    if (!isLive) { const s = seedBudgetFor(t); setBudget(s.budget); setExpenses(s.expenses); setEstimate(null); return; }
     try {
-      const { budget: b, expenses: ex } = await getBudget(t.id);
+      const { budget: b, expenses: ex, estimate: est } = await getBudget(t.id);
       setBudget(mapLiveBudget(b));
       setExpenses(ex);
+      setEstimate(est || null);
     } catch (e) {
       setNotice(e instanceof ApiError ? `Couldn't load this trip's budget: ${e.message}` : "Couldn't load this trip's budget.");
     }
@@ -162,17 +172,29 @@ export default function Budget() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div><h1 className="page-title">Budget — {trip.title}</h1><p className="text-roam-muted mt-1">Shared budget · €{budget.total} total · €{budget.estimated} estimated · €{budget.spent} spent so far.{live ? "" : " (Showing saved data — start the API for a live budget.)"}</p></div>
+        <div><h1 className="page-title">Budget — {trip.title}</h1><p className="text-roam-muted mt-1">Shared budget · €{budget.total} total for the whole trip, flights + hotel included{estimate?.perDayEur ? ` · ≈ €${estimate.perDayEur}/day over ${trip.days} days` : ""} · €{budget.estimated} estimated · €{budget.spent} spent so far.{live ? "" : " (Showing saved data — start the API for a live budget.)"}</p></div>
         <select className="input !w-auto" value={trip.id} onChange={(e) => onTripChange(e.target.value)} aria-label="Trip">
           {trips.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
         </select>
       </div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
       <div className="grid md:grid-cols-3 gap-4">
-        <div className="card p-5"><p className="eyebrow">Total budget</p><p className="text-2xl font-semibold text-roam-navy mt-2">€{budget.total}</p></div>
+        <div className="card p-5"><p className="eyebrow">Total budget — whole trip</p><p className="text-2xl font-semibold text-roam-navy mt-2">€{budget.total}</p><p className="text-sm text-roam-muted mt-1">Including flights + hotel{estimate?.perDayEur ? ` · ≈ €${estimate.perDayEur}/day` : ""}</p></div>
         <div className="card p-5"><p className="eyebrow">Estimated total</p><p className="text-2xl font-semibold text-roam-navy mt-2">€{budget.estimated}</p></div>
         <div className="card p-5"><p className="eyebrow">Spent so far</p><p className="text-2xl font-semibold text-roam-navy mt-2">€{budget.spent}</p><p className="text-sm text-emerald-700">€{left} left · {left >= 0 && budget.spent <= budget.total ? "on track" : "over budget"}</p></div>
       </div>
+      {estimate && estimate.totalBudgetEur != null && (
+        <div className="card p-6">
+          <h2 className="card-title">Estimated split — €{estimate.totalBudgetEur} total</h2>
+          <p className="text-sm text-roam-muted mt-1">How your total trip budget breaks down. Flights + hotel are an estimated allowance inside the total, not live prices — the other rows come from your planned activities.</p>
+          <div className="grid sm:grid-cols-2 gap-x-8 gap-y-2 mt-4">
+            {[["Flights", estimate.flightsEur], ["Stay", estimate.stayEur], ["Food", estimate.foodEur], ["Transport", estimate.transportEur], ["Sights", estimate.sightsEur], ["Other", estimate.otherEur]].map(([label, value]) => (
+              <p key={label as string} className="flex justify-between gap-2 text-sm"><span className="text-roam-muted">{label}</span><span className="font-semibold">€{value as number}</span></p>
+            ))}
+          </div>
+          <p className="text-xs text-roam-muted mt-3">{estimate.note}</p>
+        </div>
+      )}
       <div className="grid md:grid-cols-2 gap-4">
         <div className="card p-6"><h2 className="card-title mb-4">Where the money goes</h2><Donut spent={budget.spent} total={budget.total} estimated={budget.estimated} /></div>
         <div className="card p-6">

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { authMiddleware, AuthRequest } from "../auth";
 import { prisma, parseJson } from "../db";
+import { buildBudgetEstimate, resolveBudgets } from "../budgetEstimate";
 
 export const budgetRouter = Router();
 budgetRouter.use(authMiddleware);
@@ -49,10 +50,20 @@ budgetRouter.get("/trips/:id/budget", async (req: AuthRequest, res) => {
   });
   if (!trip) return res.status(404).json({ error: { message: "Trip not found" } });
   const expenses = await listExpenses(trip.id);
+  // Whole-trip budget estimate (Flights / Stay / Food / Transport /
+  // Sights / Other) from the trip's total budget + its saved itinerary.
+  // Old trips stored only a per-day budget still work: total = per-day x days.
+  const nDays = Math.max(1, Math.round((new Date(trip.endDate).getTime() - new Date(trip.startDate).getTime()) / 86400000) + 1);
+  const { totalBudgetEur } = resolveBudgets(trip.budgetTotalEur ?? null, null, nDays);
+  let itinerary: any[] = [];
+  try {
+    itinerary = await prisma.itineraryEntry.findMany({ where: { tripId: trip.id } });
+  } catch { itinerary = []; }
+  const estimate = buildBudgetEstimate(totalBudgetEur, nDays, itinerary);
   if (!trip.budget) {
-    return res.json({ budget: { tripId: trip.id, total: trip.budgetTotalEur ?? 0, estimated: 0, spent: 0, perCategory: {}, splits: [] }, expenses });
+    return res.json({ budget: { tripId: trip.id, total: trip.budgetTotalEur ?? 0, estimated: 0, spent: 0, perCategory: {}, splits: [] }, expenses, estimate });
   }
-  return res.json({ budget: serialize(trip.budget), expenses });
+  return res.json({ budget: serialize(trip.budget), expenses, estimate });
 });
 
 budgetRouter.post("/trips/:id/budget/expenses", async (req: AuthRequest, res) => {

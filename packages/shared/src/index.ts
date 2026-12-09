@@ -276,6 +276,11 @@ export type Pace = "Relaxed" | "Balanced" | "Packed";
 export interface TripPreferences {
   pace: Pace;
   interests: string[];
+  /** Total budget for the WHOLE trip, including flights + hotel. The input
+   *  Noor enters — never treated as a per-day amount. */
+  totalBudget?: number | null;
+  /** Kept for backward compatibility: derived from total ÷ days when a
+   *  total is given; total = per-day x days when only this is given. */
   budgetPerDay?: number | null;
   style?: string | null;
   mornings?: string | null;

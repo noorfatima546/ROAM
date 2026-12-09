@@ -39,12 +39,18 @@
 import { z } from "zod";
 import { callGeminiJson, getGeminiModel, isGeminiEnabled } from "./geminiClient";
 import { callOpenAiJson, getOpenAiModel, isOpenAiEnabled } from "./openaiClient";
+import { buildBudgetEstimate, resolveBudgets, type BudgetEstimate } from "../budgetEstimate";
 
 export type Pace = "Relaxed" | "Balanced" | "Packed";
 
 export interface TripPreferences {
   pace: Pace;
   interests: string[];
+  /** Total budget for the WHOLE trip, including flights + hotel. The input
+   *  Noor enters — never treated as a per-day amount. */
+  totalBudget?: number | null;
+  /** Kept for backward compatibility: derived from total ÷ days when a
+   *  total is given; total = per-day x days when only this is given. */
   budgetPerDay?: number | null;
   style?: string | null;
   mornings?: string | null;
@@ -90,6 +96,10 @@ export interface AiPlanResponse {
   endDate: string;
   days: AiPlanDay[];
   suggestedPlaces: AiSuggestedPlace[];
+  /** Whole-trip budget estimate (Flights / Stay / Food / Transport /
+   *  Sights / Other) that adds up to the total budget. Flights + Stay
+   *  are an estimated allowance inside the total, not live prices. */
+  budgetEstimate: BudgetEstimate;
 }
 
 export class AiPlanError extends Error {
@@ -535,7 +545,15 @@ function buildDay(
   }
 
   const pool = kb.stops.filter((s) => !isAvoided(s, prefs.avoid));
-  const usable = pool.length > 0 ? pool : GENERIC.stops;
+  const usable = [...(pool.length > 0 ? pool : GENERIC.stops)];
+  // Budget-aware ordering (offline path): the per-day figure here is
+  // derived from the TOTAL trip budget (total ÷ days), so a small total
+  // picks the cheap/free stops and a large total picks the pricier ones
+  // — a €400 trip must not get the same €35-a-head plan as a €2000 one.
+  // Middle budgets keep the KB's curated order.
+  const perDay = prefs.budgetPerDay ?? null;
+  if (perDay != null && perDay <= 50) usable.sort((a, b) => a.costEur - b.costEur);
+  else if (perDay != null && perDay >= 120) usable.sort((a, b) => b.costEur - a.costEur);
   // Non-overlapping slices of the pool, one per day (offset = day * count),
   // so consecutive days don't repeat the same stops — the old offset of 2
   // shared 2 stops between every pair of days, and an 11-day trip repeated
@@ -613,6 +631,31 @@ function buildDay(
     if (foodStop && picked.length > 1) {
       const replaceIdx = picked.length - 1 - [...picked].reverse().findIndex((p) => p.category !== "nightlife");
       if (replaceIdx >= 0) picked[replaceIdx] = foodStop;
+    }
+  }
+
+  // Tight total budget: the day's activities must fit in the on-ground
+  // share of the per-day allowance (about half the total goes to flights
+  // + hotel). If the picks cost more than that, swap the priciest pick
+  // for the cheapest unused stop from the same city — a €400 trip gets
+  // free sights and cheap eats, not the €35 dinner show. Must-dos and
+  // nightlife theme venues are never swapped out.
+  const perDayBudget = prefs.budgetPerDay ?? null;
+  if (perDayBudget != null) {
+    const allowance = Math.max(10, perDayBudget * 0.5);
+    for (let round = 0; round < 3; round++) {
+      const dayCost = picked.reduce((sum, s) => sum + s.costEur, 0);
+      if (dayCost <= allowance) break;
+      const priciestIdx = picked
+        .map((s, i) => ({ s, i }))
+        .filter(({ s }) => s.costEur > 0 && s.category !== "nightlife" && !(s.notes || "").includes("Must-do"))
+        .sort((a, b) => b.s.costEur - a.s.costEur)[0]?.i;
+      if (priciestIdx == null) break;
+      const cheap = usable
+        .filter((s) => !picked.includes(s) && s.costEur < picked[priciestIdx].costEur)
+        .sort((a, b) => a.costEur - b.costEur)[0];
+      if (!cheap) break;
+      picked[priciestIdx] = cheap;
     }
   }
 
@@ -708,14 +751,22 @@ function buildChunkPrompt(
     "2. Reply with JSON ONLY — no markdown, no code fences, no extra text. The JSON object has one key, \"days\": an array with one object per requested date, in date order. Each day: {\"date\": \"YYYY-MM-DD\", \"entries\": [...]}.",
     "3. Each entry: {\"time\": \"HH:MM\" (24h), \"title\": short human title, \"place\": real place name + area/address, \"durationMin\": realistic minutes (15-360), \"costEur\": realistic cost in EUR (0 if free), \"category\": one of coffee|sightseeing|food|activity|transport|stay|free-time|nightlife|shopping|other, \"notes\": one short practical tip}.",
     `4. ${count} entries per day, starting around ${String(hour0).padStart(2, "0")}:00, times strictly increasing within a day, no overlapping entries, and leave realistic gaps between stops.`,
-    "5. Honour the traveller's preferences exactly: pace, interests, budget per day, travel style, mornings, food preferences, must-dos (include every must-do, one per day starting Day 1), and things to avoid (never include an avoided category or place).",
-    "6. Keep costs realistic for the destination and within the daily budget. Do not invent opening hours, prices that are wildly off, or places that do not exist.",
+    "5. Honour the traveller's preferences exactly: pace, interests, travel style, mornings, food preferences, must-dos (include every must-do, one per day starting Day 1), and things to avoid (never include an avoided category or place).",
+    "6. BUDGET — the total budget is for the WHOLE trip, including flights and hotel. It is NOT a per-day amount: do NOT spend the total every day. First reserve a realistic share of the total for flights + hotel for this destination, then keep the day activities' costs within what is left, about the per-day allowance shown. On a small total, pick free sights, markets and cheap eats; on a large total you may pick pricier restaurants and tickets. Keep costs realistic for the destination. Do not invent opening hours, prices that are wildly off, or places that do not exist. Do NOT add flights or hotel as itinerary entries — they live in the budget split, not the day plan.",
     "7. Must-dos that are PLACE NAMES go in as that place. Must-dos that are a SENTENCE or a preference (e.g. 'I like to party, want to go to clubs') must NEVER be copied as an entry title or place — treat them as a theme instead: schedule ONE real venue for that theme in the destination city (a real club/bar for a party theme), category nightlife, at 21:00 or later. Never schedule clubs or bars before 20:00, and never schedule the same theme twice in one day.",
     "8. Sunset or viewpoint entries belong in the evening (17:30 or later) — never at midday.",
   ].join("\n");
   const user = JSON.stringify({
     destination,
     dates: chunkDates,
+    tripDays: chunkDates.length,
+    budget: {
+      // TOTAL for the whole trip, including flights + hotel — never a
+      // per-day amount. perDayEur is only the derived daily allowance
+      // after reserving flights + hotel from the total.
+      totalBudgetEur: prefs.totalBudget ?? null,
+      perDayEur: prefs.budgetPerDay ?? null,
+    },
     preferences: {
       pace: prefs.pace,
       interests: prefs.interests,
@@ -921,10 +972,14 @@ function validateRequest(req: AiPlanRequest): NormalizedRequest {
     );
   }
   const pace: Pace = prefs.pace === "Packed" || prefs.pace === "Relaxed" ? prefs.pace : "Balanced";
+  // Total budget is the input; per-day is derived from it (total ÷ days).
+  // Old clients that only send budgetPerDay still work: total = per-day x days.
+  const { totalBudgetEur, budgetPerDayEur } = resolveBudgets(prefs.totalBudget, prefs.budgetPerDay, nDays);
   const normPrefs: TripPreferences = {
     pace,
     interests: prefs.interests,
-    budgetPerDay: prefs.budgetPerDay ?? null,
+    totalBudget: totalBudgetEur,
+    budgetPerDay: budgetPerDayEur,
     style: prefs.style ?? null,
     mornings: prefs.mornings ?? null,
     food: prefs.food ?? null,
@@ -1105,11 +1160,22 @@ export async function generateAiPlan(req: AiPlanRequest): Promise<AiPlanResponse
 
   const suggestedPlaces = llmUsed ? suggestedFromDays(days) : kb.suggested;
 
+  // Whole-trip budget estimate: the planned activities grouped by
+  // category, plus a Flights + Stay allowance from what is left of the
+  // TOTAL budget. The breakdown adds up to the total; flights/stay are
+  // an estimate, never live prices.
+  const budgetEstimate = buildBudgetEstimate(
+    prefs.totalBudget ?? null,
+    nDays,
+    days.flatMap((d) => d.entries),
+  );
+
   return {
     destination,
     startDate: req.startDate,
     endDate: req.endDate,
     days,
     suggestedPlaces,
+    budgetEstimate,
   };
 }

@@ -10,6 +10,9 @@ aiRouter.use(authMiddleware);
 const prefsSchema = z.object({
   pace: z.enum(["Relaxed", "Balanced", "Packed"]).default("Balanced"),
   interests: z.array(z.string()).min(2, "Tell us at least 2 interests before generating a plan"),
+  /** Total trip budget (whole trip, incl. flights + hotel) — the input Noor
+   *  enters. budgetPerDay is kept for old clients and derived from it. */
+  totalBudget: z.number().positive().optional(),
   budgetPerDay: z.number().optional(),
   style: z.string().optional(),
   mornings: z.string().optional(),

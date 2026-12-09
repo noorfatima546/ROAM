@@ -131,9 +131,10 @@ export const createPlace = (body: any) => api.post<{ place: any }>("/places", bo
 export const addPlaceToItinerary = (placeId: string, body: { tripId: string; date: string; time: string }) =>
   api.post<{ entry: any }>(`/places/${placeId}/add-to-itinerary`, body).then((r) => r.entry);
 
-// --- Budget (backend returns { budget, expenses } ; expenses: { id, tripId, label, amount, category, payer, date, note }) ---
+// --- Budget (backend returns { budget, expenses, estimate } ; expenses: { id, tripId, label, amount, category, payer, date, note }) ---
+// estimate is the whole-trip split (Flights / Stay / Food / Transport / Sights / Other) that adds up to the total budget.
 export const getBudget = (tripId: string) =>
-  api.get<{ budget: any; expenses: any[] }>(`/trips/${tripId}/budget`).then((r) => ({ budget: r.budget, expenses: r.expenses || [] }));
+  api.get<{ budget: any; expenses: any[]; estimate?: any }>(`/trips/${tripId}/budget`).then((r) => ({ budget: r.budget, expenses: r.expenses || [], estimate: r.estimate || null }));
 export const addExpense = (tripId: string, body: { label: string; amount: number; category: "Stay" | "Food" | "Transport" | "Sights" | "Other"; payer: string; date?: string; note?: string }) =>
   api.post<{ expense: any; budget: any }>(`/trips/${tripId}/budget/expenses`, body);
 export const deleteExpense = (tripId: string, expenseId: string) =>

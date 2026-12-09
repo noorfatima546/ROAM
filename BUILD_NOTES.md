@@ -400,3 +400,46 @@ cover, and Create Trip still had Rome defaults. Root causes:
 - **Honest limit, unchanged:** Instagram/TikTok cannot be scraped — a link
   with no place name in the URL or accompanying text cannot be identified
   by any means; Noor types the name and city, then confirms.
+
+## Total trip budget (whole trip, incl. flights + hotel) — 9 Dec 2026
+
+- **Bug Noor reported:** when entering a trip budget it should be the ENTIRE
+  trip budget including flights + hotel, but ROAM only asked for / suggested a
+  per-day figure. The Create Trip flow asked "Budget / day (€)" and sent only
+  `budgetPerDay` to POST /ai/plan; the LLM prompt said "budget per day" only;
+  flights/hotel were never part of any budget.
+- **Fix — new `apps/api/src/budgetEstimate.ts`:** `resolveBudgets()` (total
+  wins; total = per-day x days when only per-day is given) and
+  `buildBudgetEstimate()` (activities grouped Food / Transport / Sights /
+  Other from real planned entries; whatever of the TOTAL is left after the
+  activities is split as an allowance — Flights 40% / Stay 60% — labelled an
+  estimate everywhere, never live prices; flights/hotel are never itinerary
+  entries; the breakdown always adds up to the total).
+- **Backend:** `TripPreferences.totalBudget` added (shared types, kept
+  `budgetPerDay` for old clients); POST /ai/plan accepts `totalBudget`;
+  `validateRequest` normalises both; the LLM prompt now says the total is
+  for the WHOLE trip incl. flights + hotel, is NOT a per-day amount, and to
+  reserve flights + hotel first, then keep activities within the remaining
+  per-day allowance; `AiPlanResponse` now returns `budgetEstimate`. The
+  offline generator is budget-aware too: cheap-first ordering + a tight-budget
+  swap that replaces the priciest pick with a cheaper same-city stop when a
+  day would exceed the on-ground share (must-dos / nightlife venues never
+  swapped). GET /trips/:id/budget now also returns `estimate`, recomputed
+  from the trip's total + saved itinerary, so old trips (stored with only a
+  per-day-derived total) still display sensibly.
+- **Frontend:** Create Trip Step 2 now asks "Total trip budget (€) — whole
+  trip, including flights + hotel" and shows the derived per-day figure
+  (≈ €X/day over N days) as a display only; Step 3 shows the AI budget
+  estimate breakdown (Flights / Stay / Food / Transport / Sights / Other);
+  creating the trip stores the total directly (was per-day x days). The
+  Budget page shows the total as the headline ("whole trip, flights + hotel
+  included", ≈ €X/day) plus an "Estimated split" card with the breakdown and
+  the estimate note. No live flight/hotel prices are invented anywhere.
+- **Verification (local, 9 Dec 2026):** root `npm run build` exit 0, web
+  22/22 pages, API `tsc` clean. Local API (offline, no key): Rome 5 days
+  totalBudget €250 → activities €97, €400 → €145, €2000 → €202, every
+  breakdown sums to its total; old `budgetPerDay: 80`-only payload still
+  works (total €400, per-day €80, identical to totalBudget €400); GET
+  budget for seeded Rome → total €800, per-day €160, estimate present.
+  The live Gemini path (prompt-level budget behaviour) was NOT tested with
+  a real key in this VM.

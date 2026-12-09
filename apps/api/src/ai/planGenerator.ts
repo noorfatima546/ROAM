@@ -237,6 +237,7 @@ const GENERIC: CityKB = {
     { title: "Viewpoint at sunset", place: "City viewpoint", durationMin: 60, costEur: 0, category: "sightseeing", notes: "Golden hour over the rooftops." },
     { title: "Neighbourhood food walk", place: "Food quarter", durationMin: 120, costEur: 15, category: "food", notes: "Small plates, several stops." },
     { title: "Park and riverside stroll", place: "Riverside park", durationMin: 90, costEur: 0, category: "sightseeing", notes: "A slow afternoon — the city at local pace." },
+    { title: "Evening drinks in the old town", place: "Old town bars", durationMin: 120, costEur: 12, category: "nightlife", notes: "Bar-hop the old town after dark — never before the evening." },
   ],
   suggested: [
     { name: "Old town", category: "sightseeing", address: "City centre", cost: "Free", why: "Start here — the walkable heart of the city." },
@@ -304,6 +305,136 @@ function formatTime(totalMinutes: number): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+function timeToMinutes(t: string): number {
+  const [h, m] = t.split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+// ---------------------------------------------------------------------------
+// Must-do handling + plan sanitiser.
+//
+// The Munich bug (9 Dec 2026): Noor's must-do was the free-text sentence
+// "i lke to party want to go to clubs". The LLM safety net pasted it
+// verbatim as an 11:15 activity (title AND place, 120 min, "Must-do —
+// added from your preferences"), and Gemini ALSO added "Late Night
+// Clubbing" at 15:45 the same day — clubbing at 3:45pm, twice in one day.
+// Rules from now on:
+//  - A must-do is either a PLACE NAME (short, no sentence) or a THEME
+//    (a sentence / preference). A theme is never an activity title or
+//    place — it is honoured by scheduling a real venue for that theme.
+//  - Nightlife (clubs/bars) is only ever scheduled at night (21:00+),
+//    at most once per day. Sunset entries are only ever in the evening
+//    (17:30+). Both are fixed here, not trusted to the model or the
+//    offline rotation, which used to land "Viewpoint at sunset" at 12:15.
+// ---------------------------------------------------------------------------
+
+/** True when a must-do is a sentence/preference, not a place name. */
+export function isThemeMustDo(mustDo: string): boolean {
+  const s = mustDo.trim().toLowerCase();
+  if (!s) return false;
+  if (/^(i|we|my|i'd|i want|i like|i love|we want|we like)\b/.test(s)) return true;
+  if (/\b(want to|would like to|like to|love to|keen to|hope to)\b/.test(s)) return true;
+  if (s.split(/\s+/).length > 6) return true;
+  return false;
+}
+
+function isNightlifeTheme(mustDo: string): boolean {
+  return /club|party|nightlife|bar|dance|dancing|drink/i.test(mustDo);
+}
+
+function isNightlifeEntry(e: AiPlanDayEntry): boolean {
+  return e.category === "nightlife" || /club|nightlife|bar|dancing/i.test(`${e.title} ${e.place}`);
+}
+
+function isSunsetEntry(e: AiPlanDayEntry): boolean {
+  return /sunset/i.test(e.title);
+}
+
+/** Real nightlife venues for cities ROAM knows, for honouring a nightlife
+ *  theme offline. Unknown cities fall back to the generic old-town bars
+ *  stop — never an invented specific venue, never the raw sentence. */
+const NIGHTLIFE_VENUES: Record<string, Stop> = {
+  munich: { title: "Club night at Rote Sonne", place: "Rote Sonne, Maximiliansplatz 5, Munich", durationMin: 180, costEur: 15, category: "nightlife", notes: "Munich clubbing — doors late, go after 21:00." },
+  berlin: { title: "Club night at Berghain", place: "Berghain, Am Wriezener Bahnhof, Berlin", durationMin: 180, costEur: 20, category: "nightlife", notes: "Berlin's famous club — queue late, dress down." },
+};
+
+/** Fix one day's entries in place: drop raw must-do sentences, dedupe,
+ *  move nightlife to 21:00+ (max one per day) and sunset to 17:30+,
+ *  then re-time the day sequentially without overlaps. */
+function sanitiseDay(day: AiPlanDay, prefs: TripPreferences, startHour0: number): AiPlanDay {
+  // Only THEME must-dos (sentences) count as "raw" here. A place-name
+  // must-do (e.g. "Badshahi Mosque") legitimately equals an entry's place
+  // — dropping those would delete the very stop the user asked for.
+  const themeMustDos = (prefs.mustDos || []).map((m) => m.trim().toLowerCase()).filter((m) => isThemeMustDo(m));
+  const isRawMustDo = (e: AiPlanDayEntry) => {
+    const t = e.title.trim().toLowerCase();
+    const p = (e.place || "").trim().toLowerCase();
+    if (themeMustDos.includes(t) || themeMustDos.includes(p)) return true;
+    if (/^(i|we)\b/.test(t) || /\b(want to|would like to|like to)\b/.test(t)) return true;
+    return false;
+  };
+  // 1. Drop raw must-do sentences and exact duplicates (same place, same day).
+  const seen = new Set<string>();
+  let changed = false;
+  let entries = day.entries.filter((e) => {
+    if (isRawMustDo(e)) { changed = true; return false; }
+    const key = `${e.title.trim().toLowerCase()}|${(e.place || "").trim().toLowerCase()}`;
+    if (seen.has(key)) { changed = true; return false; }
+    seen.add(key);
+    return true;
+  });
+  // 2. Nightlife: at most one per day. Keep the first night-time one if
+  // there is one; otherwise keep the first and move it to 21:00. Drop
+  // the rest (the Munich duplicate: raw 11:15 + "Late Night Clubbing"
+  // 15:45 the same day).
+  const night = entries.filter(isNightlifeEntry);
+  if (night.length > 1) {
+    changed = true;
+    const nightTime = night.find((e) => timeToMinutes(e.time) >= 20 * 60);
+    const keep = nightTime ?? night[0];
+    entries = entries.filter((e) => !isNightlifeEntry(e) || e === keep);
+  }
+  // Timing violations that force a re-time even with nothing dropped.
+  if (
+    entries.some((e) => isNightlifeEntry(e) && timeToMinutes(e.time) < 20 * 60) ||
+    entries.some((e) => isSunsetEntry(e) && timeToMinutes(e.time) < 17 * 60 + 30)
+  ) {
+    changed = true;
+  }
+  // Nothing wrong with this day — keep the model's own times untouched.
+  if (!changed) return day;
+  // 3. Re-time: normal entries run sequentially from the day's start;
+  // sunset entries go last at 17:30+, nightlife last at 21:00+.
+  const normal = entries.filter((e) => !isNightlifeEntry(e) && !isSunsetEntry(e));
+  const sunsets = entries.filter(isSunsetEntry);
+  const nights = entries.filter(isNightlifeEntry);
+  let cursor = startHour0 * 60;
+  const timed: AiPlanDayEntry[] = [];
+  for (const e of normal) {
+    timed.push({ ...e, time: formatTime(cursor) });
+    cursor += e.durationMin + 15;
+  }
+  for (const e of sunsets) {
+    const t = Math.max(cursor, 17 * 60 + 30);
+    timed.push({ ...e, time: formatTime(t) });
+    cursor = t + e.durationMin + 15;
+  }
+  for (const e of nights) {
+    const t = Math.max(cursor, 21 * 60);
+    timed.push({ ...e, time: formatTime(t) });
+    cursor = t + e.durationMin + 15;
+  }
+  // Entries were re-timed in order; keep the day sorted by time.
+  timed.sort((a, b) => a.time.localeCompare(b.time));
+  return { date: day.date, entries: timed };
+}
+
+/** Sanitise every day of a finished plan. Exported for testing. */
+export function sanitisePlanDays(days: AiPlanDay[], prefs: TripPreferences): AiPlanDay[] {
+  const hour0 = startHour(prefs.pace, prefs.mornings);
+  return days.map((d) => sanitiseDay(d, prefs, hour0));
+}
+
 /** Build one day's entries from a rotating slice of the city pool. */
 function buildDay(
   date: string,
@@ -312,6 +443,7 @@ function buildDay(
   prefs: TripPreferences,
   lean: boolean,
   mustDoQueue: string[],
+  destination = "",
 ): AiPlanDay {
   const pace = prefs.pace;
   const count = entriesPerDay(pace, lean);
@@ -372,7 +504,26 @@ function buildDay(
       const at = picked.indexOf(known);
       if (at >= 0) picked.splice(at, 1);
       picked.splice(1, 0, known);
+    } else if (isThemeMustDo(mustDo)) {
+      // A sentence / preference, not a place — NEVER paste it verbatim as
+      // an activity (the Munich 11:15 bug). Honour it as a theme: a
+      // nightlife theme gets one real venue for this city (or the generic
+      // old-town bars stop), scheduled at night by the sanitiser (21:00+);
+      // any other theme is honoured through the interests / food logic,
+      // not by inventing an entry.
+      if (isNightlifeTheme(mustDo) && !picked.some((p) => p.category === "nightlife")) {
+        const nightStop =
+          NIGHTLIFE_VENUES[destination.trim().toLowerCase()] ??
+          usable.find((s) => s.category === "nightlife") ??
+          GENERIC.stops.find((s) => s.category === "nightlife")!;
+        // Replace the last daytime pick, don't push-then-pop (pop would
+        // remove the night stop just added and the theme would vanish).
+        if (picked.length >= count) picked[count - 1] = nightStop;
+        else picked.push(nightStop);
+      }
     } else {
+      // A short place name the KB does not know: add it as a named stop
+      // with the text as the place — it is a place, not a sentence.
       const md: Stop = {
         title: mustDo,
         place: mustDo,
@@ -396,7 +547,13 @@ function buildDay(
     // every Porto day (and Pastéis de Belém on most Lisbon days).
     const foodStops = usable.filter((s) => s.category === "food" && !picked.includes(s));
     const foodStop = foodStops.length ? foodStops[dayIndex % foodStops.length] : undefined;
-    if (foodStop && picked.length > 1) picked[2] = foodStop;
+    // Replace the last daytime pick — never a nightlife venue added for a
+    // must-do theme (the old picked[2] = foodStop overwrote the Rote Sonne
+    // club just added for Noor's party theme, so Day 1 lost it entirely).
+    if (foodStop && picked.length > 1) {
+      const replaceIdx = picked.length - 1 - [...picked].reverse().findIndex((p) => p.category !== "nightlife");
+      if (replaceIdx >= 0) picked[replaceIdx] = foodStop;
+    }
   }
 
   const entries: AiPlanDayEntry[] = picked.map((s, i) => {
@@ -424,10 +581,11 @@ async function generateOfflineChunk(
   prefs: TripPreferences,
   lean: boolean,
   mustDoQueue: string[],
+  destination = "",
 ): Promise<AiPlanDay[]> {
   // Async boundary so chunks genuinely run in parallel via Promise.all.
   await Promise.resolve();
-  const days = dayIndexes.map((idx) => buildDay(iso(addDays(start, idx)), idx, kb, prefs, lean, mustDoQueue));
+  const days = dayIndexes.map((idx) => buildDay(iso(addDays(start, idx)), idx, kb, prefs, lean, mustDoQueue, destination));
   const blank = days.some((d) => d.entries.length === 0);
   if (blank) throw new Error("blank chunk");
   return days;
@@ -492,6 +650,8 @@ function buildChunkPrompt(
     `4. ${count} entries per day, starting around ${String(hour0).padStart(2, "0")}:00, times strictly increasing within a day, no overlapping entries, and leave realistic gaps between stops.`,
     "5. Honour the traveller's preferences exactly: pace, interests, budget per day, travel style, mornings, food preferences, must-dos (include every must-do, one per day starting Day 1), and things to avoid (never include an avoided category or place).",
     "6. Keep costs realistic for the destination and within the daily budget. Do not invent opening hours, prices that are wildly off, or places that do not exist.",
+    "7. Must-dos that are PLACE NAMES go in as that place. Must-dos that are a SENTENCE or a preference (e.g. 'I like to party, want to go to clubs') must NEVER be copied as an entry title or place — treat them as a theme instead: schedule ONE real venue for that theme in the destination city (a real club/bar for a party theme), category nightlife, at 21:00 or later. Never schedule clubs or bars before 20:00, and never schedule the same theme twice in one day.",
+    "8. Sunset or viewpoint entries belong in the evening (17:30 or later) — never at midday.",
   ].join("\n");
   const user = JSON.stringify({
     destination,
@@ -569,11 +729,16 @@ function validateLlmChunk(
     .sort((a, b) => a.date.localeCompare(b.date));
 
   // Must-do safety net: if a queued must-do for a day in this chunk is
-  // missing from the LLM's entries, add it (one per day, starting Day 1).
+  // missing from the LLM's entries, add it (one per day, starting Day 1)
+  // — but ONLY when it is a place name. A sentence / preference must-do
+  // (e.g. "i lke to party want to go to clubs") must never be pasted
+  // verbatim as a title/place (the Munich 11:15 bug): the prompt already
+  // asked the model to honour it as a theme with a real night venue, and
+  // the plan sanitiser fixes any daytime clubbing afterwards.
   for (const day of days) {
     const dayIndex = dayIndexes[chunkDates.indexOf(day.date)];
     const mustDo = mustDoQueue[dayIndex];
-    if (!mustDo) continue;
+    if (!mustDo || isThemeMustDo(mustDo)) continue;
     const needle = mustDo.trim().toLowerCase();
     const present = day.entries.some(
       (e) => e.title.toLowerCase().includes(needle) || e.place.toLowerCase().includes(needle),
@@ -789,10 +954,10 @@ export async function generateAiPlan(req: AiPlanRequest): Promise<AiPlanResponse
         // the whole trip for one bad chunk, and never show another city's
         // plan: the offline chunk is city-matched.
         try {
-          return await generateOfflineChunk(chunk, start, kb, prefs, false, mustDoQueue);
+          return await generateOfflineChunk(chunk, start, kb, prefs, false, mustDoQueue, destination);
         } catch {
           // Retry once, leaner (fewer entries per day).
-          return await generateOfflineChunk(chunk, start, kb, prefs, true, mustDoQueue);
+          return await generateOfflineChunk(chunk, start, kb, prefs, true, mustDoQueue, destination);
         }
       }),
     );
@@ -806,6 +971,16 @@ export async function generateAiPlan(req: AiPlanRequest): Promise<AiPlanResponse
     );
   }
   if (days.length !== nDays || days.some((d) => d.entries.length === 0)) {
+    throw new AiPlanError(502, "AI_PLAN_FAILED", `Could not generate a complete plan for ${destination} — please try again.`, true);
+  }
+
+  // Final pass over EVERY finished plan (LLM or offline): drop raw
+  // must-do sentences, dedupe, move nightlife to 21:00+ (max one/day)
+  // and sunset entries to 17:30+, re-timing each day. This is the guard
+  // that makes the Munich 11:15 / 15:45 clubbing bugs impossible even
+  // when the model itself returns them.
+  days = sanitisePlanDays(days, prefs);
+  if (days.some((d) => d.entries.length === 0)) {
     throw new AiPlanError(502, "AI_PLAN_FAILED", `Could not generate a complete plan for ${destination} — please try again.`, true);
   }
 

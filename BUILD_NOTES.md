@@ -298,3 +298,59 @@ cover, and Create Trip still had Rome defaults. Root causes:
   `main` commit to see it; a stale deployment will still look bold.
 - **Deliberately not built:** no layout/feature/copy/data changes; no AI,
   trips, booking, or Vercel/Render setting changes.
+
+## Munich trip bugs — 9 Dec 2026 (Rome flash, stuck cover, 11:15 raw must-do)
+
+- **Live evidence (API, not guesswork):** `GET /api/trips` showed the Munich
+  trip (`cmxfi45fd0001shj876v4a8pd`) with `coverKey: neutral`, `coverUrl: null`,
+  members `[You]` only — so the Colosseum cover / Sara-as-Editor / Rome
+  sidebar the browser saw could not come from the live API or the current
+  code; it was the stale Vercel build's seed initial state. Its itinerary
+  confirmed the real bugs: Day 1 `11:15 "i lke to party want to go to clubs"`
+  (title AND place, 120 min) plus `15:45 "Late Night Clubbing"` (Rote Sonne)
+  the same day, and Day 5 offline `12:15 "Viewpoint at sunset"`.
+- **Bug 1 — Trip page seed initial state:** `trips/[id]/page.tsx` initialised
+  `trip/entries/cover/people/votes/comments` from the seed trips
+  (`matchedSeed`), so any slow/failed fetch left Rome on screen. Now all
+  state starts empty/null and is only ever filled from the loaded live trip;
+  on API failure the page shows the error state, never another trip's plan.
+  The cover is now derived from the loaded trip (`coverOverride ?? trip.cover`)
+  instead of separate stale state. City lookups are case-insensitive
+  (`"munich"` from the API missed every `Munich`-keyed list before) and
+  Munich/Berlin transport + votes were added. `safeCover` now rejects ANY
+  stored cover belonging to another city (frontend + backend Wikimedia URLs),
+  not just the dead Lahore URL. My Trips header no longer shows a count
+  while loading (it showed "5 trips" then corrected to "7").
+- **Bug 2 — raw must-do + daytime clubbing:** `planGenerator.ts` now
+  distinguishes a place-name must-do from a theme/sentence must-do
+  (`isThemeMustDo`): themes are never pasted as title/place. The LLM prompt
+  (rule 7) and the safety net only insert place-name must-dos; a nightlife
+  theme gets one real venue at 21:00+ (Munich: Rote Sonne; Berlin: Berghain;
+  else the generic old-town bars stop). A new `sanitisePlanDays` runs over
+  every finished plan (LLM or offline): drops raw must-do sentences and
+  duplicates, keeps max one nightlife entry per day moved to 21:00+, moves
+  sunset entries to 17:30+, and re-times only days it changed. The offline
+  food logic no longer overwrites a just-added night venue, and the generic
+  pool gained a nightlife stop.
+- **Bug 3 — two views disagreeing:** both views already render the single
+  `entries` array in current code (the disagreement was the stale build
+  feeding one view from seed); the single-source comment is now explicit and
+  there is no second itinerary source left on the page.
+- **Munich cover:** added Marienplatz (Wikimedia, HTTP 200 verified and
+  visually confirmed: New Town Hall + Frauenkirche at night) to backend
+  `covers.ts` and frontend `COVERS.Munich`; cities with no photo keep the
+  neutral placeholder.
+- **Verification (local, 9 Dec 2026):** root `npm run build` exit 0, web
+  22/22 pages, API `tsc` clean. `POST /ai/plan` Munich with must-do
+  `"i like to party want to go to clubs"` (offline path) → Day 1 `10:00`
+  coffee, `11:00` food market lunch, `21:00 Club night at Rote Sonne`
+  (Maximiliansplatz 5), no raw text, no club before 20:00, no duplicate,
+  sunsets at 17:30, zero Rome places; Lahore still correct (Badshahi Mosque
+  present Day 1). Direct `sanitisePlanDays` test on the exact live Munich
+  Day 1 entries: raw 11:15 dropped, "Late Night Clubbing" moved 15:45 →
+  21:00, Day 5 sunset 12:15 → 17:30. The successful Gemini path was NOT
+  tested (no valid key in VM). **Saved trips are NOT rewritten** — Noor's
+  Munich trip still holds the old bad plan until she uses Plan with ROAM AI
+  inside it or recreates it.
+- **Deliberately not built:** no Vercel/Render/Neon setting changes; no B2B,
+  payments, or booking checkout.

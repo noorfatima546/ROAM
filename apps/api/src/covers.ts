@@ -47,6 +47,16 @@ const COVERS: Record<string, Cover> = {
       "https://commons.wikimedia.org/wiki/Special:FilePath/KyotoFushimiInariLarge.jpg?width=1600",
     label: "Fushimi Inari torii gates, Kyoto",
   },
+  // Munich — Marienplatz at night (New Town Hall + Frauenkirche domes).
+  // Verified HTTP 200 on 9 Dec 2026 (and visually confirmed: Marienplatz,
+  // not another city). Added after Noor's Munich trip got the neutral
+  // cover because Munich had no entry here.
+  munich: {
+    coverKey: "munich-marienplatz",
+    coverUrl:
+      "https://commons.wikimedia.org/wiki/Special:FilePath/M%C3%BCnchen%20-%20Marienplatz.jpg?width=1600",
+    label: "Marienplatz, Munich",
+  },
 };
 
 export const NEUTRAL_COVER: Cover = {

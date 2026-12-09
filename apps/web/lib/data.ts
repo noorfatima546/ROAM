@@ -21,16 +21,42 @@ export const COVERS: Record<string, string> = {
   Kyoto: "https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=1200&q=80", // torii gates
   Lahore: "https://commons.wikimedia.org/wiki/Special:FilePath/Badshahi%20Mosque%20July%201%202005%20pic26%20by%20Ali%20Imran.jpg?width=1600", // Badshahi Mosque (Wikimedia, verified 200). The old Unsplash URL photo-1568495286054 returned 404 — never use it again.
   Porto: "https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=1200&q=80", // Dom Luís I bridge, Porto
+  Munich: "https://commons.wikimedia.org/wiki/Special:FilePath/M%C3%BCnchen%20-%20Marienplatz.jpg?width=1600", // Marienplatz at night (Wikimedia, verified 200 + visually confirmed 9 Dec 2026).
 };
+// Neutral placeholder for cities ROAM has no photo of — a generic travel
+// flat-lay, never another city's photo.
+export const NEUTRAL_COVER_URL = "https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=1200&q=80";
 export function coverFor(city: string) {
-  return COVERS[city] || "https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=1200&q=80";
+  // City names arrive in any case ("munich" from the API, "Munich" typed
+  // by the user) — match case-insensitively.
+  const key = Object.keys(COVERS).find((k) => k.toLowerCase() === city.trim().toLowerCase());
+  return key ? COVERS[key] : NEUTRAL_COVER_URL;
 }
-// A live trip's stored coverUrl can be stale (e.g. a Lahore trip saved with
-// the old dead Unsplash URL, or a Rome cover saved onto another city).
-// Never trust a stored URL that is the dead Lahore photo — fall back to the
-// city's own cover instead of showing a broken image / wrong city.
+// Known cover URLs and the city they belong to — frontend Unsplash URLs
+// AND the backend's Wikimedia URLs (they differ per city, e.g. Rome is
+// Unsplash Colosseum here but Wikimedia Colosseum in the API). A stored
+// cover that belongs to a DIFFERENT city is wrong, however it got saved.
+const COVER_OWNER: Record<string, string> = {
+  [COVERS.Rome]: "rome",
+  "https://commons.wikimedia.org/wiki/Special:FilePath/Colosseum%20in%20Rome%2C%20Italy%20-%20April%202007.jpg?width=1600": "rome",
+  [COVERS.Lisbon]: "lisbon",
+  "https://commons.wikimedia.org/wiki/Special:FilePath/Carris%20tram%2028%20Lisbon.jpg?width=1600": "lisbon",
+  [COVERS.Kyoto]: "kyoto",
+  "https://commons.wikimedia.org/wiki/Special:FilePath/KyotoFushimiInariLarge.jpg?width=1600": "kyoto",
+  [COVERS.Lahore]: "lahore",
+  [COVERS.Porto]: "porto",
+  "https://commons.wikimedia.org/wiki/Special:FilePath/Puente%20Don%20Luis%20I%2C%20Oporto%2C%20Portugal%2C%202012-05-09%2C%20DD%2013.JPG?width=1600": "porto",
+  [COVERS.Munich]: "munich",
+};
+// A live trip's stored coverUrl can be stale or wrong (e.g. a Lahore trip
+// saved with the old dead Unsplash URL, or a Rome Colosseum cover saved
+// onto a Munich trip). Never trust a stored URL that is dead or belongs
+// to another city — fall back to the trip's own city cover (or the neutral
+// placeholder for cities with no photo) instead of showing a wrong city.
 export function safeCover(url: string | null | undefined, city: string): string {
   if (!url || url.includes("photo-1568495286054")) return coverFor(city);
+  const owner = COVER_OWNER[url];
+  if (owner && owner !== city.trim().toLowerCase()) return coverFor(city);
   return url;
 }
 

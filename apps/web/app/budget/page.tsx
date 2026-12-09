@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Donut, Bars } from "@/components/BudgetCharts";
-import { TRIPS, coverFor, type Trip } from "@/lib/data";
+import { TRIPS, coverFor, safeCover, type Trip } from "@/lib/data";
 import { getTrips, getBudget, addExpense, deleteExpense, ensureDemoSession, ApiError } from "@/lib/api";
 
 // GET /trips/:id/budget -> { budget: { total, estimated, spent, perCategory,
@@ -57,7 +57,7 @@ function mapLiveTrip(t: any): Trip {
     id: t.id, title: t.title, city: t.city, country: t.country || "",
     startDate: t.startDate, endDate: t.endDate, days,
     budgetTotal: t.budgetTotalEur ?? 0, budgetSpent: 0, budgetEstimated: 0,
-    cover: t.coverUrl || coverFor(t.city),
+    cover: safeCover(t.coverUrl, t.city),
     travellers: (t.members || []).map((m: any) => m.name || "Noor"),
     status: "Planning",
   };

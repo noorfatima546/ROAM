@@ -161,3 +161,42 @@ Smoke tests (API running, demo login first — see README):
 - **Docs/env:** `OPENAI_API_KEY` / `OPENAI_MODEL` added to `apps/api/.env.example` (placeholders only) and `render.yaml` (sync:false env vars), plus DEPLOY.md Step 3b with the enable steps and the Marrakech test, and a Step 7 checklist item. Cost is per-plan on Noor's OpenAI account (gpt-4o-mini, cents per trip).
 - **Verification (local, 9 Dec 2026):** root `npm run build` exit 0, web 22/22 pages, API `tsc --noEmit` clean. Without a key: Lahore → 4 days, Badshahi Mosque first, zero Rome words; Marrakech → 3-day generic plan, zero Rome words; Porto 10–20 Dec → 11 days x 3 entries, no nightlife. With a deliberately invalid key (`sk-test-invalid-key`): OpenAI returned HTTP 401, fallback completed in 7s with the correct Lahore plan. **The successful OpenAI path was NOT tested live — no valid key exists in this VM and none was shared; do not claim a real LLM plan was verified until Noor sets a real key on Render and runs the Marrakech test in DEPLOY.md Step 3b.**
 - **Deliberately not built:** B2B, payments/billing, in-app booking checkout, email sending; no Vercel/Render/Neon setting changes.
+
+## Stale live Vercel + vague seed plans (9 Dec 2026)
+
+Live browser check (02:42 CET) reproduced Noor's bug on the *live* site even
+though main already contained the Lahore fix: Overview said "Showing saved
+data — connect the ROAM API", My Trips alternated between the 5 seed trips
+and the 6 live trips, Lahore first rendered as Rome (Colosseum cover,
+Pantheon/Roscioli) then flipped to the Lahore itinerary but kept the Rome
+cover, and Create Trip still had Rome defaults. Root causes:
+- Vercel deployment was stale / NEXT_PUBLIC_API_URL wrong: with the env var
+  unset/wrong the frontend defaults to http://localhost:4000/api, so the
+  browser cannot reach the API at all and every page falls back to seed
+  data. DEPLOY.md now has a "Verify the live deployment" section (Step 4):
+  check the Deployments tab commit SHA against GitHub main, redeploy, and
+  set NEXT_PUBLIC_API_URL=https://roam-api-cng6.onrender.com/api.
+- The frontend Lahore cover URL in lib/data.ts was a dead Unsplash photo
+  (HTTP 404, verified) — replaced with the verified Badshahi Mosque
+  Wikimedia URL used by the backend covers.ts. New safeCover() guard in
+  lib/data.ts replaces a stored dead/wrong cover URL with the trip city's
+  own cover (used by My Trips, Trip page, Overview, Budget, Places).
+- Stale-state flashes: Trip page now resets cover/people/votes/comments on
+  every id change (Next.js reuses the component Rome -> Lahore); My Trips
+  starts empty with a loading state instead of the seed trips; Overview is
+  now a client component loading live trips/budget/reminders (it used to be
+  static seed data with a permanent "Showing saved data" banner).
+- Sparse seeds: Lahore had 5 entries/Day 4 empty, Lisbon 4, Kyoto 3.
+  seed.ts now generates full AI plans for Lahore, Lisbon and Kyoto (like
+  Porto already did) via a shared insertPlan() helper — Lahore 16 entries /
+  4 days, Lisbon 16 / 4 days, Kyoto 20 / 5 days, Porto 34 / 11 days, Rome
+  unchanged (hand-written Figma Day 1). Offline generator fixed too:
+  non-overlapping day slices, must-dos that match a known stop are moved
+  up instead of duplicated, food stops rotate by day (was Bolhão Market
+  on almost every Porto day). No same-day duplicates in any seed plan.
+- Verified locally: root build 22/22 pages, API tsc clean; seed re-run;
+  live API Lahore itinerary 16 entries / 4 days, 0 Rome words; AI Lahore
+  plan 4 days / 16 entries / €37. Live Vercel still needs Noor to check
+  Deployments + NEXT_PUBLIC_API_URL (see DEPLOY.md) — code alone cannot
+  redeploy Vercel, and the live Render API is still dbMode local-store
+  (DATABASE_URL / Neon fix outstanding).

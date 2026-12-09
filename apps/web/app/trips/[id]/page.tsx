@@ -5,7 +5,7 @@ import Link from "next/link";
 import DayTimeline from "@/components/DayTimeline";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { Donut, Bars } from "@/components/BudgetCharts";
-import { TRIPS, ITINERARY, coverFor, type Trip, type ItineraryEntry } from "@/lib/data";
+import { TRIPS, ITINERARY, coverFor, safeCover, type Trip, type ItineraryEntry } from "@/lib/data";
 import { getTrip, getItinerary, addItinerary, deleteItineraryEntry, deleteTrip, ensureDemoSession } from "@/lib/api";
 
 // Backend itinerary entries use { date, time, title, place, durationMin, costEur, category }.
@@ -64,15 +64,38 @@ export default function TripWorkspace() {
   const [live, setLive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [day, setDay] = useState(1);
+  const [view, setView] = useState<"day" | "all">("day");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleted, setDeleted] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newTime, setNewTime] = useState("10:00");
+  const [cover, setCover] = useState(matchedSeed?.cover || "");
+  const [people, setPeople] = useState(matchedSeed ? seedPeopleFor(matchedSeed) : [{ name: "Noor Fatima", role: "Owner", access: "Editor" }]);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState("Friend");
+  const [inviteAccess, setInviteAccess] = useState("Editor");
+  const [notice, setNotice] = useState("");
+  const [votes, setVotes] = useState<Record<string, number>>(matchedSeed ? seedVotesFor(matchedSeed) : {});
+  const [comment, setComment] = useState("");
+  const [comments, setComments] = useState<{ author: string; text: string; time: string }[]>(matchedSeed ? seedCommentsFor(matchedSeed) : []);
   useEffect(() => {
     (async () => {
-      setLoading(true); setLoadError("");
+      // Reset ALL trip-derived state for this id FIRST. Next.js reuses this
+      // component when navigating Rome -> Lahore, so without this the
+      // previous trip's cover (Colosseum), people (Sara), votes and
+      // comments stay on screen until the fetch finishes — and stay forever
+      // if the fetch fails. That was the "Lahore first shows Rome" flash.
+      setLoading(true); setLoadError(""); setLive(false); setDay(1);
+      setTrip(matchedSeed); setEntries(matchedSeed ? (ITINERARY[matchedSeed.id] || []) : []);
+      setCover(matchedSeed?.cover || ""); setPeople(matchedSeed ? seedPeopleFor(matchedSeed) : [{ name: "Noor Fatima", role: "Owner", access: "Editor" }]);
+      setVotes(matchedSeed ? seedVotesFor(matchedSeed) : {}); setComments(matchedSeed ? seedCommentsFor(matchedSeed) : []);
       try {
         if (!(await ensureDemoSession())) throw new Error("ROAM API is unreachable.");
         const t = await getTrip(id);
         const liveEntries = await getItinerary(id);
         const days = Math.max(1, Math.round((new Date(t.endDate).getTime() - new Date(t.startDate).getTime()) / 86400000) + 1);
-        const liveTrip: Trip = { id: t.id, title: t.title, city: t.city, country: t.country || "", startDate: t.startDate, endDate: t.endDate, days, budgetTotal: t.budgetTotalEur ?? 0, budgetSpent: 0, budgetEstimated: 0, cover: t.coverUrl || coverFor(t.city), travellers: (t.members || []).map((m: any) => m.name || "Noor"), status: "Planning" };
+        const liveTrip: Trip = { id: t.id, title: t.title, city: t.city, country: t.country || "", startDate: t.startDate, endDate: t.endDate, days, budgetTotal: t.budgetTotalEur ?? 0, budgetSpent: 0, budgetEstimated: 0, cover: safeCover(t.coverUrl, t.city), travellers: (t.members || []).map((m: any) => m.name || "Noor"), status: "Planning" };
         setTrip(liveTrip);
         setEntries(liveEntries.map((e: any) => mapLiveEntry(e, t.startDate)));
         setCover(liveTrip.cover);
@@ -90,21 +113,6 @@ export default function TripWorkspace() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-  const [day, setDay] = useState(1);
-  const [view, setView] = useState<"day" | "all">("day");
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleted, setDeleted] = useState(false);
-  const [newTitle, setNewTitle] = useState("");
-  const [newTime, setNewTime] = useState("10:00");
-  const [cover, setCover] = useState(matchedSeed?.cover || "");
-  const [people, setPeople] = useState(matchedSeed ? seedPeopleFor(matchedSeed) : [{ name: "Noor Fatima", role: "Owner", access: "Editor" }]);
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState("Friend");
-  const [inviteAccess, setInviteAccess] = useState("Editor");
-  const [notice, setNotice] = useState("");
-  const [votes, setVotes] = useState<Record<string, number>>(matchedSeed ? seedVotesFor(matchedSeed) : {});
-  const [comment, setComment] = useState("");
-  const [comments, setComments] = useState<{ author: string; text: string; time: string }[]>(matchedSeed ? seedCommentsFor(matchedSeed) : []);
 
   if (loading) return (<div className="card p-8 text-center"><h1 className="page-title">Loading trip…</h1><p className="text-roam-muted mt-2">Fetching your day-by-day plan.</p></div>);
   if (!trip) return (<div className="card p-8 text-center border-red-200 bg-red-50"><h1 className="text-2xl font-semibold text-red-800">Couldn&apos;t load this trip</h1><p className="text-red-700 mt-2">{loadError || "The ROAM API is unreachable. Try again."}</p><p className="text-sm text-roam-muted mt-2">We&apos;re not showing another trip&apos;s itinerary instead — that would be the wrong city&apos;s plan.</p><button className="btn-primary mt-4" onClick={() => window.location.reload()}>Try again</button><Link href="/trips" className="btn-ghost ml-2">Back to My Trips</Link></div>);

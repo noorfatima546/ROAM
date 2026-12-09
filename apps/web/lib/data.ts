@@ -19,11 +19,19 @@ export const COVERS: Record<string, string> = {
   Rome: "https://images.unsplash.com/photo-1552832230-c0197dd311b5?auto=format&fit=crop&w=1200&q=80", // Colosseum
   Lisbon: "https://images.unsplash.com/photo-1585208798174-6cedd86e019a?auto=format&fit=crop&w=1200&q=80", // Lisbon tram street
   Kyoto: "https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=1200&q=80", // torii gates
-  Lahore: "https://images.unsplash.com/photo-1568495286054-60c5a58d0c0e?auto=format&fit=crop&w=1200&q=80", // Badshahi Mosque area (fallback: Lahore cover)
+  Lahore: "https://commons.wikimedia.org/wiki/Special:FilePath/Badshahi%20Mosque%20July%201%202005%20pic26%20by%20Ali%20Imran.jpg?width=1600", // Badshahi Mosque (Wikimedia, verified 200). The old Unsplash URL photo-1568495286054 returned 404 — never use it again.
   Porto: "https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=1200&q=80", // Dom Luís I bridge, Porto
 };
 export function coverFor(city: string) {
   return COVERS[city] || "https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=1200&q=80";
+}
+// A live trip's stored coverUrl can be stale (e.g. a Lahore trip saved with
+// the old dead Unsplash URL, or a Rome cover saved onto another city).
+// Never trust a stored URL that is the dead Lahore photo — fall back to the
+// city's own cover instead of showing a broken image / wrong city.
+export function safeCover(url: string | null | undefined, city: string): string {
+  if (!url || url.includes("photo-1568495286054")) return coverFor(city);
+  return url;
 }
 
 export const TRIPS: Trip[] = [
@@ -55,13 +63,32 @@ export const ITINERARY: Record<string, ItineraryEntry[]> = {
     { id: "r13", day: 4, time: "10:00", title: "Testaccio Market", kind: "Food", durationMin: 120, walkMin: 10, cost: 15 },
     { id: "r14", day: 4, time: "13:00", title: "Farewell lunch", kind: "Lunch", durationMin: 90, walkMin: 5, cost: 30 },
   ],
+  // Lisbon / Kyoto fallbacks — one distinct stop each (mirrors the backend
+  // seed's AI plan; the live API returns the full plan with every day
+  // covered). Never fall back to Rome here.
   lisbon: [
-    { id: "l1", day: 1, time: "10:00", title: "Tram 28 ride", kind: "Sight", durationMin: 60, walkMin: 5, cost: 3 },
-    { id: "l2", day: 1, time: "12:30", title: "Lunch in Alfama", kind: "Lunch", durationMin: 75, walkMin: 10, cost: 18 },
+    { id: "l1", day: 1, time: "09:00", title: "Ride Tram 28 through Alfama", kind: "Sight", durationMin: 60, walkMin: 5, cost: 3, place: "Tram 28, Martim Moniz" },
+    { id: "l2", day: 1, time: "11:00", title: "Wander Alfama's lanes", kind: "Sight", durationMin: 120, walkMin: 10, cost: 0, place: "Alfama" },
+    { id: "l3", day: 1, time: "13:00", title: "Pastéis de Belém", kind: "Food", durationMin: 45, walkMin: 5, cost: 5, place: "Pastéis de Belém, Rua de Belém 84" },
+    { id: "l4", day: 1, time: "15:00", title: "Belém Tower and Jerónimos Monastery", kind: "Sight", durationMin: 150, walkMin: 10, cost: 8, place: "Belém Tower" },
+    { id: "l5", day: 2, time: "12:00", title: "Lunch at Time Out Market", kind: "Food", durationMin: 75, walkMin: 10, cost: 15, place: "Time Out Market, Mercado da Ribeira" },
+    { id: "l6", day: 2, time: "17:00", title: "Sunset at Miradouro da Graça", kind: "Sight", durationMin: 60, walkMin: 10, cost: 0, place: "Miradouro da Graça" },
+    { id: "l7", day: 2, time: "19:30", title: "Fado evening in Alfama", kind: "Food", durationMin: 150, walkMin: 10, cost: 35, place: "Alfama fado house" },
+    { id: "l8", day: 3, time: "09:00", title: "Day trip to Sintra", kind: "Sight", durationMin: 300, walkMin: 10, cost: 25, place: "Sintra — Pena Palace" },
+    { id: "l9", day: 3, time: "15:00", title: "LX Factory and street art", kind: "Sight", durationMin: 120, walkMin: 10, cost: 0, place: "LX Factory, Alcântara" },
+    { id: "l10", day: 4, time: "10:00", title: "Coffee in Chiado", kind: "Coffee", durationMin: 45, walkMin: 5, cost: 4, place: "Chiado" },
   ],
   kyoto: [
-    { id: "k1", day: 1, time: "09:00", title: "Fushimi Inari torii gates", kind: "Sight", durationMin: 150, walkMin: 10, cost: 0 },
-    { id: "k2", day: 1, time: "13:00", title: "Ramen in Gion", kind: "Lunch", durationMin: 60, walkMin: 15, cost: 12 },
+    { id: "k1", day: 1, time: "08:00", title: "Fushimi Inari at sunrise", kind: "Sight", durationMin: 150, walkMin: 10, cost: 0, place: "Fushimi Inari Taisha" },
+    { id: "k2", day: 1, time: "11:00", title: "Arashiyama bamboo grove", kind: "Sight", durationMin: 120, walkMin: 10, cost: 0, place: "Arashiyama Bamboo Grove" },
+    { id: "k3", day: 1, time: "14:00", title: "Kinkaku-ji, the Golden Pavilion", kind: "Sight", durationMin: 90, walkMin: 10, cost: 4, place: "Kinkaku-ji" },
+    { id: "k4", day: 2, time: "10:00", title: "Nishiki Market tasting walk", kind: "Food", durationMin: 90, walkMin: 10, cost: 12, place: "Nishiki Market" },
+    { id: "k5", day: 2, time: "17:00", title: "Evening stroll in Gion", kind: "Sight", durationMin: 120, walkMin: 10, cost: 0, place: "Gion, Hanamikoji" },
+    { id: "k6", day: 3, time: "09:00", title: "Kiyomizu-dera and Sannenzaka", kind: "Sight", durationMin: 150, walkMin: 10, cost: 4, place: "Kiyomizu-dera" },
+    { id: "k7", day: 3, time: "13:00", title: "Philosopher's Path", kind: "Sight", durationMin: 90, walkMin: 10, cost: 0, place: "Philosopher's Path" },
+    { id: "k8", day: 3, time: "15:00", title: "Tea ceremony", kind: "Food", durationMin: 60, walkMin: 10, cost: 25, place: "Camellia Tea House, Gion" },
+    { id: "k9", day: 4, time: "12:00", title: "Ramen in central Kyoto", kind: "Food", durationMin: 60, walkMin: 10, cost: 10, place: "Kyoto ramen — Shijo" },
+    { id: "k10", day: 4, time: "14:00", title: "Nijo Castle", kind: "Sight", durationMin: 120, walkMin: 10, cost: 8, place: "Nijo Castle" },
   ],
   // Lahore 10–13 Feb 2027 — mirrors the backend seed (Badshahi Mosque, Lahore
   // Fort, Food Street, Wazir Khan, Shalimar). Never fall back to Rome here.

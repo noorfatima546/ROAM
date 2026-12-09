@@ -337,34 +337,58 @@ function buildDay(
 
   const pool = kb.stops.filter((s) => !isAvoided(s, prefs.avoid));
   const usable = pool.length > 0 ? pool : GENERIC.stops;
-  // Rotate the pool so each day feels different, even on an 11-day trip.
-  const offset = (dayIndex * 2) % usable.length;
+  // Non-overlapping slices of the pool, one per day (offset = day * count),
+  // so consecutive days don't repeat the same stops — the old offset of 2
+  // shared 2 stops between every pair of days, and an 11-day trip repeated
+  // the same stops almost daily. The pool only repeats once it is exhausted
+  // (e.g. 10 stops / 4-per-day over 11 days), never within a day.
+  const offset = (dayIndex * count) % usable.length;
   const picked: Stop[] = [];
   for (let i = 0; picked.length < count && i < usable.length * 2; i++) {
     const s = usable[(offset + i) % usable.length];
     if (!picked.includes(s)) picked.push(s);
   }
 
-  // Must-dos go first on their day (one per day, starting Day 1).
+  // Must-dos go first on their day (one per day, starting Day 1). If the
+  // must-do is already a known stop in this city's pool (e.g. "Ride Tram 28
+  // through Alfama"), move that stop up instead of adding a second,
+  // duplicate entry for the same place at €0 — that was producing
+  // "Tram 28" twice on Day 1 of the Lisbon seed.
   const mustDo = mustDoQueue[dayIndex];
   if (mustDo) {
-    const md: Stop = {
-      title: mustDo,
-      place: mustDo,
-      durationMin: 120,
-      costEur: 0,
-      category: "activity",
-      notes: "Must-do — added from your preferences.",
-    };
-    picked.splice(1, 0, md);
-    if (picked.length > count) picked.pop();
+    const needle = mustDo.trim().toLowerCase();
+    const known = usable.find((s) => {
+      const hay = `${s.title} ${s.place}`.toLowerCase();
+      return hay.includes(needle) || needle.includes(s.title.toLowerCase());
+    });
+    if (known) {
+      const at = picked.indexOf(known);
+      if (at >= 0) picked.splice(at, 1);
+      picked.splice(1, 0, known);
+    } else {
+      const md: Stop = {
+        title: mustDo,
+        place: mustDo,
+        durationMin: 120,
+        costEur: 0,
+        category: "activity",
+        notes: "Must-do — added from your preferences.",
+      };
+      picked.splice(1, 0, md);
+      if (picked.length > count) picked.pop();
+    }
   }
 
-  // Food interest: make sure there is a food stop each day.
+  // Food interest: make sure there is a food stop each day — but never by
+  // duplicating a food stop that is already in the day's picks.
   const wantsFood =
     prefs.interests.some((i) => /food|eat|cuisine|restaurant/i.test(i)) || /food/i.test(prefs.food ?? "");
   if (wantsFood && !picked.some((p) => p.category === "food")) {
-    const foodStop = usable.find((s) => s.category === "food");
+    // Rotate the food stop by day, instead of always inserting the first
+    // food stop in the pool — that was putting Bolhão Market on almost
+    // every Porto day (and Pastéis de Belém on most Lisbon days).
+    const foodStops = usable.filter((s) => s.category === "food" && !picked.includes(s));
+    const foodStop = foodStops.length ? foodStops[dayIndex % foodStops.length] : undefined;
     if (foodStop && picked.length > 1) picked[2] = foodStop;
   }
 

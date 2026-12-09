@@ -38,6 +38,24 @@ async function main() {
     return prisma.trip.create({ data: { ...data, ownerId: noor.id } });
   }
 
+  // Insert a full AI-generated plan (every day has entries — never a sparse
+  // hand-written stub with empty days, which is what Lahore/Lisbon/Kyoto
+  // had before: 3–5 entries across 4–5 days, Day 4/5 empty).
+  async function insertPlan(tripId: string, plan: Awaited<ReturnType<typeof generateAiPlan>>) {
+    for (const day of plan.days) {
+      for (const e of day.entries) {
+        await prisma.itineraryEntry.create({
+          data: {
+            tripId, date: day.date, time: e.time, title: e.title, place: e.place,
+            durationMin: e.durationMin, costEur: e.costEur, category: e.category, notes: e.notes,
+            walkToNextMin: e.walkToNext?.minutes ?? null, walkToNextMetres: e.walkToNext?.metres ?? null,
+            aiSuggested: true,
+          },
+        });
+      }
+    }
+  }
+
   // --- Rome, 14–18 Mar 2027 — the Figma trip, Noor & Sara ---
   const rome = await trip("Rome with Sara", {
     title: "Rome with Sara", destination: "Rome", city: "Rome", country: "Italy",
@@ -78,54 +96,60 @@ async function main() {
     create: { tripId: rome.id, total: 800, estimated: 740, spent: 312, perCategory: JSON.stringify({ food: 120, sightseeing: 95, transport: 47, stay: 50 }), splits: JSON.stringify([{ name: "Noor", amountEur: 184 }, { name: "Sara", amountEur: 128 }]) },
   });
 
-  // --- Lisbon, 2–5 May 2027 ---
+  // --- Lisbon, 2–5 May 2027 — full AI plan (was 4 hand-written entries, Days 3–4 empty) ---
   const lisbon = await trip("Lisbon spring break", {
     title: "Lisbon spring break", destination: "Lisbon", city: "Lisbon", country: "Portugal",
     startDate: "2027-05-02", endDate: "2027-05-05", budgetTotalEur: 600,
     coverKey: LISBON_COVER.coverKey, coverUrl: LISBON_COVER.coverUrl,
   });
-  for (const e of [
-    { date: "2027-05-02", time: "09:00", title: "Ride Tram 28 through Alfama", place: "Tram 28, Martim Moniz", durationMin: 60, costEur: 3, category: "transport", aiSuggested: true },
-    { date: "2027-05-02", time: "11:00", title: "Wander Alfama's lanes", place: "Alfama", durationMin: 120, costEur: 0, category: "sightseeing", aiSuggested: true },
-    { date: "2027-05-03", time: "10:00", title: "Belém Tower and Jerónimos Monastery", place: "Belém Tower", durationMin: 150, costEur: 8, category: "sightseeing", aiSuggested: true },
-    { date: "2027-05-03", time: "13:00", title: "Pastéis de Belém", place: "Pastéis de Belém, Rua de Belém 84", durationMin: 45, costEur: 5, category: "food", aiSuggested: true },
-  ]) await prisma.itineraryEntry.create({ data: { ...e, tripId: lisbon.id } });
+  await insertPlan(lisbon.id, await generateAiPlan({
+    destination: "Lisbon", startDate: "2027-05-02", endDate: "2027-05-05",
+    preferences: {
+      pace: "Balanced", interests: ["Food", "Architecture"], budgetPerDay: 150,
+      style: "Relaxed", mornings: "Slow starts", food: "Local restaurants & markets",
+      mustDos: ["Ride Tram 28 through Alfama"], avoid: [],
+    },
+  }));
   await prisma.budget.upsert({
     where: { tripId: lisbon.id },
     update: { total: 600, estimated: 540, spent: 0, perCategory: "{}", splits: "[]" },
     create: { tripId: lisbon.id, total: 600, estimated: 540, spent: 0, perCategory: "{}", splits: "[]" },
   });
 
-  // --- Kyoto, 12–16 Oct 2027 ---
+  // --- Kyoto, 12–16 Oct 2027 — full AI plan (was 3 hand-written entries, Days 3–5 empty) ---
   const kyoto = await trip("Kyoto in autumn", {
     title: "Kyoto in autumn", destination: "Kyoto", city: "Kyoto", country: "Japan",
     startDate: "2027-10-12", endDate: "2027-10-16", budgetTotalEur: 1200,
     coverKey: KYOTO_COVER.coverKey, coverUrl: KYOTO_COVER.coverUrl,
   });
-  for (const e of [
-    { date: "2027-10-12", time: "08:00", title: "Fushimi Inari at sunrise", place: "Fushimi Inari Taisha", durationMin: 150, costEur: 0, category: "sightseeing", aiSuggested: true },
-    { date: "2027-10-13", time: "09:00", title: "Arashiyama bamboo grove", place: "Arashiyama Bamboo Grove", durationMin: 120, costEur: 0, category: "sightseeing", aiSuggested: true },
-    { date: "2027-10-13", time: "12:00", title: "Nishiki Market tasting walk", place: "Nishiki Market", durationMin: 90, costEur: 12, category: "food", aiSuggested: true },
-  ]) await prisma.itineraryEntry.create({ data: { ...e, tripId: kyoto.id } });
+  await insertPlan(kyoto.id, await generateAiPlan({
+    destination: "Kyoto", startDate: "2027-10-12", endDate: "2027-10-16",
+    preferences: {
+      pace: "Balanced", interests: ["Food", "History"], budgetPerDay: 240,
+      style: "Relaxed", mornings: "Early — before 8am", food: "Local restaurants & markets",
+      mustDos: ["Fushimi Inari at sunrise"], avoid: [],
+    },
+  }));
   await prisma.budget.upsert({
     where: { tripId: kyoto.id },
     update: { total: 1200, estimated: 1100, spent: 0, perCategory: "{}", splits: "[]" },
     create: { tripId: kyoto.id, total: 1200, estimated: 1100, spent: 0, perCategory: "{}", splits: "[]" },
   });
 
-  // --- Lahore, 10–13 Feb 2027 ---
+  // --- Lahore, 10–13 Feb 2027 — full AI plan (was 5 hand-written entries, Day 4 empty) ---
   const lahore = await trip("Lahore — homecoming", {
     title: "Lahore — homecoming", destination: "Lahore", city: "Lahore", country: "Pakistan",
     startDate: "2027-02-10", endDate: "2027-02-13", budgetTotalEur: 400,
     coverKey: LAHORE_COVER.coverKey, coverUrl: LAHORE_COVER.coverUrl,
   });
-  for (const e of [
-    { date: "2027-02-10", time: "09:00", title: "Badshahi Mosque at opening", place: "Badshahi Mosque", durationMin: 90, costEur: 0, category: "sightseeing", aiSuggested: true },
-    { date: "2027-02-10", time: "11:00", title: "Lahore Fort", place: "Lahore Fort (Shahi Qila)", durationMin: 150, costEur: 3, category: "sightseeing", aiSuggested: true },
-    { date: "2027-02-10", time: "17:30", title: "Food Street at the Fort", place: "Fort Food Street", durationMin: 90, costEur: 8, category: "food", aiSuggested: true },
-    { date: "2027-02-11", time: "09:00", title: "Wazir Khan Mosque", place: "Wazir Khan Mosque, Delhi Gate", durationMin: 60, costEur: 0, category: "sightseeing", aiSuggested: true },
-    { date: "2027-02-12", time: "10:00", title: "Shalimar Gardens", place: "Shalimar Gardens", durationMin: 90, costEur: 1, category: "sightseeing", aiSuggested: true },
-  ]) await prisma.itineraryEntry.create({ data: { ...e, tripId: lahore.id } });
+  await insertPlan(lahore.id, await generateAiPlan({
+    destination: "Lahore", startDate: "2027-02-10", endDate: "2027-02-13",
+    preferences: {
+      pace: "Balanced", interests: ["Food", "History"], budgetPerDay: 100,
+      style: "Relaxed", mornings: "Slow starts", food: "Local restaurants & markets",
+      mustDos: ["Badshahi Mosque"], avoid: [],
+    },
+  }));
   await prisma.budget.upsert({
     where: { tripId: lahore.id },
     update: { total: 400, estimated: 320, spent: 0, perCategory: "{}", splits: "[]" },
@@ -138,26 +162,14 @@ async function main() {
     startDate: "2027-12-10", endDate: "2027-12-20", budgetTotalEur: 900,
     coverKey: PORTO_COVER.coverKey, coverUrl: PORTO_COVER.coverUrl,
   });
-  const portoPlan = await generateAiPlan({
+  await insertPlan(porto.id, await generateAiPlan({
     destination: "Porto", startDate: "2027-12-10", endDate: "2027-12-20",
     preferences: {
       pace: "Relaxed", interests: ["Food", "Architecture"], budgetPerDay: 80,
       style: "Slow mornings, long lunches", mornings: "Slow starts", food: "Local food, wine",
       mustDos: ["Port wine cellar tour and tasting"], avoid: ["nightlife"],
     },
-  });
-  for (const day of portoPlan.days) {
-    for (const e of day.entries) {
-      await prisma.itineraryEntry.create({
-        data: {
-          tripId: porto.id, date: day.date, time: e.time, title: e.title, place: e.place,
-          durationMin: e.durationMin, costEur: e.costEur, category: e.category, notes: e.notes,
-          walkToNextMin: e.walkToNext?.minutes ?? null, walkToNextMetres: e.walkToNext?.metres ?? null,
-          aiSuggested: true,
-        },
-      });
-    }
-  }
+  }));
   await prisma.budget.upsert({
     where: { tripId: porto.id },
     update: { total: 900, estimated: 820, spent: 0, perCategory: "{}", splits: "[]" },

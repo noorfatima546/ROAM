@@ -109,6 +109,16 @@ With an OpenAI key, `POST /ai/plan` calls OpenAI (model `gpt-4o-mini` by default
 
 > **Note:** `NEXT_PUBLIC_*` variables are baked into the frontend at build time. If you change `NEXT_PUBLIC_API_URL` later, you must **redeploy** in Vercel for it to take effect — saving the variable alone is not enough.
 
+### Verify the live deployment is actually the latest code (do this after every push)
+
+A GitHub push does **not** guarantee Vercel served it yet. If the live site still shows old behaviour (e.g. a Rome cover on Lahore, Rome defaults in Create Trip), check this first:
+
+1. Vercel → project → **Deployments** tab. The top deployment should say **Ready**, its **Commit** should be the latest commit on GitHub `main` (check https://github.com/noorfatima546/ROAM/commits/main — the SHA at the top), and its time should be after your push.
+2. If the top deployment is an older commit, or says **Failed / Canceled**: open it, read the build log, fix the error, then use **⋯ → Redeploy** on the latest deployment.
+3. If there is **no deployment at all after your push**: Vercel is not auto-deploying from GitHub. Check **Settings → Git** — the repo must be connected and auto-deploy on pushes to `main` must be on. (Pushes made via the GitHub API are normal commits on `main` and should trigger a deployment exactly like a `git push` does — if they don't, the Git integration is the problem, not the code.) As a workaround, **Deployments → ⋯ → Redeploy** the latest deployment, or trigger a manual deploy from the dashboard.
+4. After setting/changing `NEXT_PUBLIC_API_URL`, **redeploy** (step 3) — the value is baked at build time. Then open the live site and check the Overview banner: if it says "Showing saved data — connect the ROAM API", the frontend still cannot reach the API (wrong `NEXT_PUBLIC_API_URL`, Render asleep, or CORS — see Troubleshooting).
+5. Live URLs (Dec 2026): frontend https://roam-pyeg-pzfvj79oa-roam-234a.vercel.app, API https://roam-api-cng6.onrender.com — `NEXT_PUBLIC_API_URL` must be `https://roam-api-cng6.onrender.com/api`, and Render `CORS_ORIGIN` must be exactly `https://roam-pyeg-pzfvj79oa-roam-234a.vercel.app`.
+
 ## Step 5 — Point the API at the Vercel site (CORS), then redeploy the API
 
 1. In Render, open the `roam-api` service → **Environment**.
@@ -156,6 +166,9 @@ If everything ticks off, ROAM is live. 🎉
 | **Demo data looks wrong / duplicated after a re-seed** | Re-seeding resets demo data to the known starting state (5 trips, Rome budget €312, 11 reminders). It is idempotent — it will not duplicate trips. If numbers still look off, check you are looking at the live site (not `localhost:3000`) and that the API URL in Vercel points at Render, not localhost. |
 | **Vercel build fails** | Check the Vercel build log. Common cause: Root Directory left as the repo root instead of `apps/web`. The web build was verified locally (`npm run build` in `apps/web`, 19/19 pages) before deployment prep. |
 | **Login fails with "ROAM API is unreachable"** | The frontend cannot reach the API: check `NEXT_PUBLIC_API_URL` in Vercel (must be the Render URL + `/api`, not `localhost`), and check the Render service is Live (not still deploying or asleep — wait ~50 s and retry). |
+| **Live site shows old code / wrong-city cover / Rome defaults after a GitHub push** | The Vercel deployment is stale — see "Verify the live deployment" above (Step 4): check the Deployments tab commit SHA vs GitHub `main`, redeploy, and check `NEXT_PUBLIC_API_URL`. Also check you are not looking at a cached page (hard refresh) or at `localhost:3000` by mistake. |
+| **Live API `/health` says `dbMode: "local-store"`** | `DATABASE_URL` is missing or not a Postgres URL on Render — the API fell back to the ephemeral JSON store and live data will not survive restarts. Paste the **pooled Neon** connection string as `DATABASE_URL` in Render → Environment, redeploy, and re-check `/health` — it must say `dbMode: "prisma"`. Do not launch to real users until it does. |
+| **Lahore (or another trip) shows a broken cover image** | The old frontend Lahore cover was a dead Unsplash URL (404, fixed Dec 2026 — now the verified Badshahi Mosque Wikimedia URL). If you still see a broken image, you are on the stale Vercel deployment (see above) or the trip was saved with the old URL — open the trip → Change cover photo → "ROAM photo of Lahore". |
 
 ## Costs (all free tiers)
 

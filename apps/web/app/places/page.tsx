@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import PlaceCard from "@/components/PlaceCard";
-import { PLACES, TRIPS, coverFor, type Place, type Trip } from "@/lib/data";
+import { PLACES, TRIPS, coverFor, safeCover, type Place, type Trip } from "@/lib/data";
 import { getPlaces, createPlace, addPlaceToItinerary, getTrips, ensureDemoSession, ApiError } from "@/lib/api";
 
 // Live places use { id, name, city, category, address, cost, photoUrl } — no rating
@@ -12,7 +12,7 @@ function cap(s?: string | null) {
 function mapLivePlace(p: any): Place {
   return {
     id: p.id, name: p.name, city: p.city, category: cap(p.category) || "Place",
-    price: p.cost || "—", rating: 0, image: p.photoUrl || coverFor(p.city),
+    price: p.cost || "—", rating: 0, image: safeCover(p.photoUrl, p.city),
     address: p.address || undefined, cost: undefined, tags: [cap(p.category) || "Place"],
   };
 }
@@ -22,7 +22,7 @@ function mapLiveTrip(t: any): Trip {
     id: t.id, title: t.title, city: t.city, country: t.country || "",
     startDate: t.startDate, endDate: t.endDate, days,
     budgetTotal: t.budgetTotalEur ?? 0, budgetSpent: 0, budgetEstimated: 0,
-    cover: t.coverUrl || coverFor(t.city),
+    cover: safeCover(t.coverUrl, t.city),
     travellers: (t.members || []).map((m: any) => m.name || "Noor"),
     status: "Planning",
   };

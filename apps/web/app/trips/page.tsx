@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import TripCard from "@/components/TripCard";
-import { TRIPS, coverFor, type Trip } from "@/lib/data";
+import { TRIPS, coverFor, safeCover, type Trip } from "@/lib/data";
 import { getTrips, deleteTrip, ensureDemoSession, ApiError } from "@/lib/api";
 
 // Backend trips use { id, title, city, country, startDate, endDate, coverUrl, budgetTotalEur, members[] }.
@@ -13,23 +13,30 @@ function mapLiveTrip(t: any): Trip {
     id: t.id, title: t.title, city: t.city, country: t.country || "",
     startDate: t.startDate, endDate: t.endDate, days,
     budgetTotal: t.budgetTotalEur ?? 0, budgetSpent: 0, budgetEstimated: 0,
-    cover: t.coverUrl || coverFor(t.city),
+    cover: safeCover(t.coverUrl, t.city),
     travellers: (t.members || []).map((m: any) => m.name || "Noor"),
     status: "Planning",
   };
 }
 
 export default function MyTrips() {
-  const [trips, setTrips] = useState<Trip[]>(TRIPS);
+  // Start EMPTY, not with the seed trips: starting with TRIPS flashed the
+  // 5 seed trips (Rome first) on every load, then flipped to the live list
+  // (6 trips incl. Marrakech) — the "alternating trips" Noor saw live.
+  // Seed data is only shown after the API is confirmed unreachable.
+  const [trips, setTrips] = useState<Trip[]>([]);
   const [live, setLive] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
   useEffect(() => {
     (async () => {
       try {
-        if (!(await ensureDemoSession())) return;
+        if (!(await ensureDemoSession())) throw new Error("ROAM API is unreachable.");
         const list = await getTrips();
         if (list?.length) { setTrips(list.map(mapLiveTrip)); setLive(true); }
-      } catch { /* API down — keep seed data */ }
+        else { setTrips(TRIPS); }
+      } catch { setTrips(TRIPS); }
+      setLoading(false);
     })();
   }, []);
   async function onDelete(id: string) {
@@ -43,10 +50,14 @@ export default function MyTrips() {
     <div className="space-y-6">
       <div className="flex items-center justify-between"><div><h1 className="page-title">My Trips</h1><p className="text-roam-muted mt-1">{trips.length} trips · day-by-day plans, shared budgets, people &amp; access.{live ? "" : " (Showing saved data — start the API for live trips.)"}</p></div><Link href="/trips/new" className="btn-primary">+ Create trip</Link></div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
-      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {trips.map((t) => <TripCard key={t.id} trip={t} onDelete={onDelete} />)}
-      </div>
-      {!trips.length && <div className="card p-8 text-center text-roam-muted">No trips yet. <Link href="/trips/new" className="text-sm text-roam-accent font-medium">Create your first trip →</Link></div>}
+      {loading ? (
+        <div className="card p-8 text-center text-roam-muted">Loading your trips…</div>
+      ) : (
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {trips.map((t) => <TripCard key={t.id} trip={t} onDelete={onDelete} />)}
+        </div>
+      )}
+      {!loading && !trips.length && <div className="card p-8 text-center text-roam-muted">No trips yet. <Link href="/trips/new" className="text-sm text-roam-accent font-medium">Create your first trip →</Link></div>}
     </div>
   );
 }

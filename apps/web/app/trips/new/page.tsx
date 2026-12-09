@@ -1,0 +1,166 @@
+"use client";
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { generateAiPlan, createTrip, addItinerary, ensureDemoSession, ApiError } from "@/lib/api";
+import { coverFor } from "@/lib/data";
+
+const INTERESTS = ["Food", "History", "Museums", "Nature", "Nightlife", "Shopping", "Beaches", "Architecture", "Photography", "Local life"];
+
+export default function CreateTrip() {
+  const router = useRouter();
+  const [step, setStep] = useState(1);
+  const [city, setCity] = useState("Rome");
+  const [start, setStart] = useState("2027-03-14");
+  const [end, setEnd] = useState("2027-03-18");
+  const [travellers, setTravellers] = useState("2");
+  const [pace, setPace] = useState("Relaxed");
+  const [interests, setInterests] = useState<string[]>(["Food", "History"]);
+  const [budgetDay, setBudgetDay] = useState("80");
+  const [style, setStyle] = useState("Relaxed");
+  const [mornings, setMornings] = useState("Slow — after 9am");
+  const [food, setFood] = useState("Local restaurants & markets");
+  const [mustDos, setMustDos] = useState("Pantheon, Colosseum");
+  const [avoid, setAvoid] = useState("Crowded tour groups");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [plan, setPlan] = useState<any>(null);
+
+  const toggle = (v: string) => setInterests(interests.includes(v) ? interests.filter((x) => x !== v) : [...interests, v]);
+
+  // Backend contract: POST /ai/plan { destination, startDate, endDate, preferences: { pace: Relaxed|Balanced|Packed, interests (min 2), budgetPerDay, style, mornings, food, mustDos[], avoid[] } }
+  // -> { plan: { destination, startDate, endDate, days: [{ date, entries: [{ time, title, place, durationMin, costEur, category, notes }] }], suggestedPlaces: [{ name, category, cost }] } }
+  // Normalised here to the page's UI shape { places, days: [{ day, date, entries: [{ time, title, kind, durationMin, cost }] }] }.
+  const splitList = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+  async function runAi() {
+    setLoading(true); setError(""); setPlan(null);
+    try {
+      await ensureDemoSession();
+      const apiPace = pace === "Packed" ? "Packed" : pace === "Slow" ? "Relaxed" : "Relaxed";
+      const raw = await generateAiPlan({
+        destination: city, startDate: start, endDate: end,
+        preferences: {
+          pace: apiPace, interests, budgetPerDay: Number(budgetDay) || 80, style, mornings, food,
+          mustDos: splitList(mustDos), avoid: splitList(avoid),
+        },
+      });
+      setPlan({
+        source: "live",
+        places: (raw.suggestedPlaces || []).map((p: any) => ({ name: p.name, category: p.category, cost: p.costEur ?? p.cost })),
+        days: (raw.days || []).map((d: any, i: number) => ({
+          day: i + 1, date: d.date,
+          entries: (d.entries || []).map((e: any) => ({ time: e.time, title: e.title, place: e.place, kind: e.category, durationMin: e.durationMin, cost: e.costEur ?? e.cost, notes: e.notes })),
+        })),
+      });
+      setStep(3);
+    } catch (e) {
+      // Fallback draft so the flow never silently fails; clearly labelled.
+      setError(e instanceof ApiError ? e.message : "AI plan generation failed.");
+      setPlan({
+        source: "fallback",
+        places: [
+          { name: "Pantheon", category: "Sight", cost: 5 },
+          { name: "Sant'Eustachio Il Caffè", category: "Coffee", cost: 4 },
+          { name: "Roscioli Salumeria", category: "Food", cost: 28 },
+          { name: "Piazza Navona", category: "Wander", cost: 0 },
+        ],
+        days: [
+          { day: 1, entries: [
+            { time: "09:00", title: "Sant'Eustachio Il Caffè", kind: "Coffee", durationMin: 45, cost: 4 },
+            { time: "10:00", title: "Pantheon", kind: "Sight", durationMin: 90, cost: 5 },
+            { time: "12:30", title: "Roscioli Salumeria", kind: "Lunch", durationMin: 75, cost: 28 },
+          ]},
+        ],
+      });
+      setStep(3);
+    } finally { setLoading(false); }
+  }
+
+  return (
+    <div className="space-y-6 max-w-3xl">
+      <div><p className="eyebrow">Create trip</p><h1 className="text-3xl font-bold mt-1">Plan with ROAM AI</h1><p className="text-roam-muted mt-1">ROAM asks your preferences <strong>first</strong> — then suggests places and builds your day-by-day plan.</p></div>
+      <div className="flex gap-2">{[1, 2, 3].map((s) => <span key={s} className={`pill !py-1.5 !px-3 ${step >= s ? "!bg-roam-navy !text-white" : ""}`}>Step {s} · {s === 1 ? "Where & when" : s === 2 ? "Your preferences" : "Review AI plan"}</span>)}</div>
+
+      {error && (
+        <div className="card p-5 border-red-200 bg-red-50">
+          <h3 className="font-semibold text-red-800">AI generation didn&apos;t reach the live service</h3>
+          <p className="text-sm text-red-700 mt-1">{error} A starter draft is shown below so you can keep going — nothing was silently dropped.</p>
+          <button className="btn-primary mt-3" onClick={runAi} disabled={loading}>{loading ? "Trying again…" : "Try AI again"}</button>
+        </div>
+      )}
+
+      {step === 1 && (
+        <div className="card p-6 space-y-4">
+          <div><label className="label">Where to?</label><input className="input" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Rome, Lisbon, Kyoto…" /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className="label">Start date</label><input type="date" className="input" value={start} onChange={(e) => setStart(e.target.value)} /></div>
+            <div><label className="label">End date</label><input type="date" className="input" value={end} onChange={(e) => setEnd(e.target.value)} /></div>
+          </div>
+          <div><label className="label">Travellers</label><input className="input" value={travellers} onChange={(e) => setTravellers(e.target.value)} /></div>
+          <button className="btn-primary" onClick={() => setStep(2)}>Continue to preferences →</button>
+        </div>
+      )}
+
+      {step === 2 && (
+        <div className="card p-6 space-y-5">
+          <p className="text-sm text-roam-muted">ROAM AI asks first — so the plan fits you, not a generic template.</p>
+          <div><label className="label">Pace</label><div className="flex gap-2">{["Slow", "Relaxed", "Packed"].map((p) => <button key={p} onClick={() => setPace(p)} className={pace === p ? "btn-primary !py-2" : "btn-ghost"}>{p}</button>)}</div></div>
+          <div><label className="label">Interests — pick at least 2</label><div className="flex flex-wrap gap-2">{INTERESTS.map((i) => <button key={i} onClick={() => toggle(i)} className={interests.includes(i) ? "btn-primary !py-1.5 !px-3" : "btn-ghost !py-1.5 !px-3"}>{i}</button>)}</div>{interests.length < 2 && <p className="text-xs text-amber-700 mt-2">Pick at least 2 interests so AI can suggest the right places.</p>}</div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className="label">Budget / day (€)</label><input className="input" value={budgetDay} onChange={(e) => setBudgetDay(e.target.value)} /></div>
+            <div><label className="label">Travel style</label><select className="input" value={style} onChange={(e) => setStyle(e.target.value)}><option>Relaxed</option><option>Culture-first</option><option>Food-first</option><option>Budget</option><option>Luxury</option></select></div>
+            <div><label className="label">Mornings</label><select className="input" value={mornings} onChange={(e) => setMornings(e.target.value)}><option>Slow — after 9am</option><option>Early — before 8am</option><option>Flexible</option></select></div>
+            <div><label className="label">Food</label><select className="input" value={food} onChange={(e) => setFood(e.target.value)}><option>Local restaurants &amp; markets</option><option>Street food</option><option>Fine dining</option><option>Vegetarian-friendly</option></select></div>
+          </div>
+          <div><label className="label">Must-dos</label><input className="input" value={mustDos} onChange={(e) => setMustDos(e.target.value)} placeholder="Places you definitely want" /></div>
+          <div><label className="label">Things to avoid</label><input className="input" value={avoid} onChange={(e) => setAvoid(e.target.value)} placeholder="Crowds, long queues…" /></div>
+          <div className="flex gap-2"><button className="btn-ghost" onClick={() => setStep(1)}>← Back</button><button className="btn-primary" disabled={interests.length < 2 || loading} onClick={runAi}>{loading ? "ROAM AI is building your plan…" : "Ask ROAM AI to build my plan →"}</button></div>
+        </div>
+      )}
+
+      {step === 3 && plan && (
+        <div className="space-y-4">
+          <div className="card overflow-hidden">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={coverFor(city)} alt={`${city} cover`} className="w-full h-44 object-cover" />
+            <div className="p-6">
+              <h2 className="text-xl font-semibold">{city} — AI-suggested plan {plan.source === "fallback" && <span className="pill ml-2">Starter draft (API offline)</span>}</h2>
+              <p className="text-sm text-roam-muted mt-1">{start} – {end} · {pace} pace · €{budgetDay}/day · {interests.join(", ")}</p>
+              <h3 className="font-semibold mt-5 mb-2">Suggested places</h3>
+              <div className="flex flex-wrap gap-2">{(plan.places || []).map((p: any, i: number) => <span key={i} className="pill !py-1.5 !px-3">{p.name} · {p.category}{p.cost !== undefined ? ` · €${p.cost}` : ""}</span>)}</div>
+              <h3 className="font-semibold mt-5 mb-2">Day-by-day (review &amp; edit after creating)</h3>
+              {(plan.days || []).map((d: any) => (
+                <div key={d.day} className="border-l-2 border-slate-200 ml-2 pl-4 space-y-2 mt-2">
+                  <p className="text-sm font-semibold">Day {d.day}</p>
+                  {(d.entries || []).map((e: any, i: number) => <p key={i} className="text-sm text-slate-600">{e.time} — {e.title} <span className="text-roam-muted">({e.kind}{e.cost !== undefined ? ` · €${e.cost}` : ""})</span></p>)}
+                </div>
+              ))}
+              <div className="flex gap-2 mt-6">
+                <button className="btn-ghost" onClick={runAi} disabled={loading}>{loading ? "Regenerating…" : "Regenerate"}</button>
+                <button className="btn-ghost" onClick={() => setStep(2)}>Edit preferences</button>
+                <button className="btn-primary" disabled={loading} onClick={async () => {
+                  setLoading(true); setError("");
+                  try {
+                    await ensureDemoSession();
+                    const days = Math.max(1, Math.round((new Date(end).getTime() - new Date(start).getTime()) / 86400000) + 1);
+                    const trip = await createTrip({ title: `${city} trip`, destination: city, city, startDate: start, endDate: end, budgetTotalEur: (Number(budgetDay) || 80) * days });
+                    for (const d of plan.days || []) {
+                      for (const e of d.entries || []) {
+                        await addItinerary(trip.id, { date: d.date, time: e.time, title: e.title, place: e.place || e.title, durationMin: e.durationMin, costEur: e.cost, category: e.kind || "sightseeing", notes: e.notes });
+                      }
+                    }
+                    router.push(`/trips/${trip.id}`);
+                  } catch (e) {
+                    setError(e instanceof ApiError ? e.message : "Couldn't save the trip — the ROAM API is unreachable. Check your connection and try again.");
+                  } finally { setLoading(false); }
+                }}>{loading ? "Creating…" : "Create trip"}</button>
+              </div>
+              <p className="text-xs text-roam-muted mt-3">Creating saves the trip, its AI places and the day-by-day itinerary. You can edit every entry afterwards in the Trip Workspace.</p>
+            </div>
+          </div>
+          <Link href="/trips" className="text-sm text-roam-accent">← Back to My Trips</Link>
+        </div>
+      )}
+    </div>
+  );
+}

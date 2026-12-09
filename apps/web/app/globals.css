@@ -1,0 +1,14 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+:root { color-scheme: light; }
+html, body { background: #F7F8FA; color: #172B4D; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: inherit; }
+.card { @apply bg-white rounded-card shadow-soft border border-slate-100; }
+.btn-primary { @apply bg-roam-navy text-white rounded-full px-5 py-2.5 text-sm font-medium hover:opacity-90 disabled:opacity-50; }
+.btn-accent { @apply bg-roam-accent text-white rounded-full px-4 py-2 text-sm font-medium hover:opacity-90; }
+.btn-ghost { @apply bg-white border border-slate-200 text-roam-navy rounded-full px-4 py-2 text-sm font-medium hover:bg-slate-50; }
+.pill { @apply inline-flex items-center gap-1 rounded-full bg-slate-100 text-roam-muted px-2.5 py-1 text-xs font-medium; }
+.input { @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-roam-accent focus:ring-2 focus:ring-roam-accent/20; }
+.label { @apply block text-xs font-semibold uppercase tracking-wide text-roam-muted mb-1.5; }
+.eyebrow { @apply text-[11px] font-semibold uppercase tracking-[0.12em] text-roam-muted; }

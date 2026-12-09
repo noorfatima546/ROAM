@@ -1,0 +1,326 @@
+// ROAM Prisma schema — PRODUCTION (Postgres).
+//
+// This is a copy of prisma/schema.prisma with only the datasource provider
+// changed from "sqlite" to "postgresql". Same models and fields — including
+// the JSON-as-String fields (e.g. interests, notifications, perCategory),
+// which are kept as String so the local SQLite dev schema and this
+// production schema stay in sync.
+//
+// How it is used:
+//   npx prisma generate --schema prisma/schema.postgres.prisma
+//   npx prisma db push    --schema prisma/schema.postgres.prisma
+//   npm run seed:postgres   (generate + seed; the seed script is idempotent)
+// On Render the build/preDeploy commands in render.yaml run these steps.
+// Local dev keeps using prisma/schema.prisma (SQLite, file:./dev.db) —
+// never point this file at a local SQLite URL.
+//
+// SQLite has no native enums / Json is stored as TEXT; all fields below are
+// portable across both providers.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  password  String
+  homeCity  String?
+  currency  String   @default("EUR")
+  language  String   @default("English")
+  travelStyle String?
+  pace      String?
+  interests String   @default("[]") // JSON string[]
+  budgetPerDay Float?
+  bio       String?
+  avatarUrl String?
+  notifications String @default("{}") // JSON NotificationPreferences
+  createdAt DateTime @default(now())
+
+  tripsOwned     Trip[]         @relation("TripOwner")
+  memberships    TripMember[]
+  savedPlaces    SavedPlace[]
+  inboxItems     InboxItem[]
+  reminders      Reminder[]
+  bookingSearches BookingSearch[]
+  travelRequests TravelRequest[]
+  messagesSent   Message[]      @relation("MessageFrom")
+  connectionsFrom Connection[]  @relation("ConnectionFrom")
+  connectionsTo   Connection[]  @relation("ConnectionTo")
+  reportsMade     BuddyReport[]  @relation("BuddyReportReporter")
+  blocksMade      BuddyBlock[]   @relation("BuddyBlockBlocker")
+}
+
+model Trip {
+  id             String   @id @default(cuid())
+  title          String
+  destination    String
+  city           String
+  country        String?
+  startDate      String // YYYY-MM-DD
+  endDate        String // YYYY-MM-DD
+  budgetTotalEur Float?
+  coverKey       String?
+  coverUrl       String?
+  ownerId        String
+  createdAt      DateTime @default(now())
+
+  owner      User             @relation("TripOwner", fields: [ownerId], references: [id])
+  members    TripMember[]
+  itinerary  ItineraryEntry[]
+  savedPlaces SavedPlace[]
+  budget     Budget?
+  expenses   BudgetExpense[]
+  reminders  Reminder[]
+  comments   Comment[]
+}
+
+model TripMember {
+  id       String @id @default(cuid())
+  tripId   String
+  userId   String?
+  name     String
+  email    String?
+  role     String @default("Viewer") // Editor | Viewer
+  relation String @default("Friend") // Friend | Partner | Family | TravelBuddy
+  status   String @default("active") // active | invited
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id])
+
+  @@unique([tripId, email])
+}
+
+model ItineraryEntry {
+  id               String @id @default(cuid())
+  tripId           String
+  date             String // YYYY-MM-DD
+  time             String // HH:MM
+  title            String
+  place            String?
+  durationMin      Int?
+  costEur          Float?
+  category         String @default("sightseeing")
+  notes            String?
+  walkToNextMin    Int?
+  walkToNextMetres Int?
+  aiSuggested      Boolean @default(false)
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([tripId, date, time])
+}
+
+model SavedPlace {
+  id        String   @id @default(cuid())
+  name      String
+  city      String
+  category  String
+  address   String?
+  cost      String?
+  duration  String?
+  notes     String?
+  photoUrl  String?
+  tripId    String?
+  userId    String?
+  createdAt DateTime @default(now())
+
+  trip Trip? @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  user User? @relation(fields: [userId], references: [id])
+}
+
+model Budget {
+  id          String @id @default(cuid())
+  tripId      String @unique
+  total       Float  @default(0)
+  estimated   Float  @default(0)
+  spent       Float  @default(0)
+  perCategory String @default("{}") // JSON: Record<string, number>
+  splits      String @default("[]") // JSON: BudgetSplit[]
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+}
+
+model BudgetExpense {
+  id        String   @id @default(cuid())
+  tripId    String
+  label     String
+  amount    Float
+  category  String // Stay | Food | Transport | Sights | Other
+  payer     String
+  date      String? // YYYY-MM-DD
+  note      String?
+  createdAt DateTime @default(now())
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([tripId, createdAt])
+}
+
+model InboxItem {
+  id         String   @id @default(cuid())
+  sourceType String // link | note | screenshot
+  sourceUrl  String?
+  text       String?
+  status     String   @default("needs-review") // needs-review | saved
+  name       String?
+  city       String?
+  category   String?
+  address    String?
+  cost       String?
+  notes      String?
+  photoUrl   String?
+  userId     String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+}
+
+model Reminder {
+  id       String   @id @default(cuid())
+  title    String
+  tripId   String?
+  dueDate  String // YYYY-MM-DD
+  leadDays Int    @default(7)
+  category String @default("general")
+  status   String @default("pending") // pending | done | overdue
+  userId   String?
+
+  trip Trip? @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id])
+}
+
+model BookingSearch {
+  id             String   @id @default(cuid())
+  type           String // stays | flights
+  destination    String
+  checkIn        String // YYYY-MM-DD
+  checkOut       String // YYYY-MM-DD
+  adults         Int    @default(2)
+  bookingUrl     String?
+  skyscannerUrl  String?
+  userId         String?
+  createdAt      DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+}
+
+model Traveller {
+  id          String @id @default(cuid())
+  name        String
+  age         Int
+  homeCity    String
+  destination String
+  startDate   String // YYYY-MM-DD
+  endDate     String // YYYY-MM-DD
+  matchPercent Int   @default(0)
+  interests   String @default("[]") // JSON string[]
+  bio         String?
+  photoUrl    String?
+
+  connectionsTo   Connection[]  @relation("ConnectionTraveller")
+  connectionsFrom Connection[]  @relation("ConnectionFromTraveller")
+  reportsReceived BuddyReport[] @relation("BuddyReportTraveller")
+  blocksReceived  BuddyBlock[]  @relation("BuddyBlockTraveller")
+}
+
+model Connection {
+  id            String   @id @default(cuid())
+  fromUserId    String?
+  toTravellerId String
+  fromTravellerId String?
+  toUserId      String?
+  status        String   @default("pending") // pending | accepted | declined
+  createdAt     DateTime @default(now())
+
+  fromUser User?      @relation("ConnectionFrom", fields: [fromUserId], references: [id])
+  traveller Traveller @relation("ConnectionTraveller", fields: [toTravellerId], references: [id])
+  fromTraveller Traveller? @relation("ConnectionFromTraveller", fields: [fromTravellerId], references: [id])
+  toUser User? @relation("ConnectionTo", fields: [toUserId], references: [id])
+}
+
+model BuddyReport {
+  id         String   @id @default(cuid())
+  reporterId String
+  travellerId String
+  reason     String
+  details    String?
+  status     String   @default("pending-review") // pending-review | reviewed | dismissed
+  createdAt  DateTime @default(now())
+
+  reporter  User      @relation("BuddyReportReporter", fields: [reporterId], references: [id])
+  traveller Traveller @relation("BuddyReportTraveller", fields: [travellerId], references: [id])
+}
+
+model BuddyBlock {
+  id          String   @id @default(cuid())
+  blockerId   String
+  travellerId String
+  createdAt   DateTime @default(now())
+
+  blocker   User      @relation("BuddyBlockBlocker", fields: [blockerId], references: [id])
+  traveller Traveller @relation("BuddyBlockTraveller", fields: [travellerId], references: [id])
+
+  @@unique([blockerId, travellerId])
+}
+
+model Message {
+  id         String   @id @default(cuid())
+  fromUserId String
+  toId       String // traveller id or user id
+  text       String
+  createdAt  DateTime @default(now())
+
+  fromUser User @relation("MessageFrom", fields: [fromUserId], references: [id])
+}
+
+model TravelRequest {
+  id          String   @id @default(cuid())
+  destination String
+  startDate   String // YYYY-MM-DD
+  endDate     String // YYYY-MM-DD
+  travellers  Int    @default(1)
+  budgetPerDay Float?
+  interests   String @default("[]") // JSON string[]
+  notes       String?
+  userId      String?
+  createdAt   DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+}
+
+model McpConnection {
+  id        String   @id @default(cuid())
+  provider  String // ChatGPT | Claude | Gemini
+  scope     String   @default("read-only") // read-only | read-write
+  connected Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([provider])
+}
+
+model McpActivity {
+  id        String   @id @default(cuid())
+  provider  String?
+  tool      String
+  status    String
+  detail    String?
+  createdAt DateTime @default(now())
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  tripId    String
+  authorId  String?
+  authorName String @default("Noor")
+  text      String
+  createdAt DateTime @default(now())
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+}

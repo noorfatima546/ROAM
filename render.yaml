@@ -12,11 +12,21 @@
 # below is NOT set, so the service listens on Render's PORT. The API
 # defaults to 4000 locally when PORT is unset.
 #
-# The preDeployCommand runs before every deploy: it generates the Prisma
-# client against the production Postgres schema, pushes the schema
-# (db push is safe for this early-stage app; switch to migrations later),
-# and runs the seed. The seed script is idempotent, so re-running it on
-# every deploy is safe.
+# IMPORTANT — no preDeployCommand: Render does NOT support
+# preDeployCommand on the Free plan (Render rejects the blueprint with
+# "pre-deploy command is not supported for free tier services").
+# The work it used to do is split across the two commands Render Free
+# DOES support:
+#   - buildCommand: installs deps (including dev deps, so typescript /
+#     the Prisma CLI / tsx are available) and generates the Prisma client
+#     against the production Postgres schema, then builds the TypeScript.
+#   - startCommand: runs apps/api/start-prod.sh, which — only when
+#     DATABASE_URL is a Postgres URL — runs `prisma db push` (create /
+#     update tables) and the idempotent seed, then starts the API with
+#     `exec node dist/index.js`. Running db push + seed at start (not
+#     build) means a database created after the build still gets set up
+#     on first start / wake, and every redeploy re-applies the schema
+#     and re-seeds safely (the seed uses upserts / find-or-create only).
 
 services:
   - type: web
@@ -24,12 +34,8 @@ services:
     env: node
     plan: free
     rootDir: apps/api
-    buildCommand: npm install && npm run build
-    preDeployCommand: >-
-      npx prisma generate --schema prisma/schema.postgres.prisma &&
-      npx prisma db push --schema prisma/schema.postgres.prisma &&
-      npm run seed
-    startCommand: node dist/index.js
+    buildCommand: npm install --include=dev && npx prisma generate --schema prisma/schema.postgres.prisma && npm run build
+    startCommand: sh start-prod.sh
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV

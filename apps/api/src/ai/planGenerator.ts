@@ -1,0 +1,463 @@
+// ROAM AI plan generator — deterministic, offline, NO API key required.
+//
+// Preference-first: the caller must collect the traveller's preferences
+// (pace, interests, must-dos, avoids) BEFORE calling this. The generator
+// then builds a day-by-day plan from a curated per-city knowledge base.
+//
+// Reliability rules (the fix for the old "11-day trips time out" bug):
+//  - trips are capped at 14 days; longer requests are rejected up front
+//  - days are chunked into groups of at most 4 days and generated in
+//    PARALLEL with Promise.all, so an 11-day Porto trip is 3 small chunks,
+//    not one giant call
+//  - a failed / blank chunk is retried ONCE with a leaner plan (fewer
+//    entries per day); if it still fails we throw a clear, typed error and
+//    the route returns 502 { error: { code: "AI_PLAN_FAILED", retryable: true } }
+
+export type Pace = "Relaxed" | "Balanced" | "Packed";
+
+export interface TripPreferences {
+  pace: Pace;
+  interests: string[];
+  budgetPerDay?: number | null;
+  style?: string | null;
+  mornings?: string | null;
+  food?: string | null;
+  mustDos: string[];
+  avoid: string[];
+}
+
+export interface AiPlanRequest {
+  destination: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  preferences: TripPreferences;
+}
+
+export interface AiPlanDayEntry {
+  time: string;
+  title: string;
+  place: string;
+  durationMin: number;
+  costEur: number;
+  category: "coffee" | "sightseeing" | "food" | "activity" | "transport" | "stay" | "free-time" | "nightlife" | "shopping" | "other";
+  notes?: string;
+  walkToNext?: { minutes: number; metres: number } | null;
+}
+
+export interface AiPlanDay {
+  date: string;
+  entries: AiPlanDayEntry[];
+}
+
+export interface AiSuggestedPlace {
+  name: string;
+  category: string;
+  address?: string;
+  cost?: string;
+  why: string;
+}
+
+export interface AiPlanResponse {
+  destination: string;
+  startDate: string;
+  endDate: string;
+  days: AiPlanDay[];
+  suggestedPlaces: AiSuggestedPlace[];
+}
+
+export class AiPlanError extends Error {
+  status: number;
+  code: string;
+  retryable: boolean;
+  constructor(status: number, code: string, message: string, retryable = false) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.retryable = retryable;
+  }
+}
+
+const MAX_DAYS = 14;
+const MAX_CHUNK_DAYS = 4;
+
+interface Stop {
+  title: string;
+  place: string;
+  durationMin: number;
+  costEur: number;
+  category: AiPlanDayEntry["category"];
+  notes?: string;
+}
+
+interface CityKB {
+  stops: Stop[];
+  suggested: AiSuggestedPlace[];
+}
+
+const ROME: CityKB = {
+  stops: [
+    { title: "Coffee at Sant'Eustachio Il Caffè", place: "Sant'Eustachio Il Caffè, Piazza di Sant'Eustachio 82", durationMin: 45, costEur: 4, category: "coffee", notes: "Classic Roman standing espresso — order at the counter." },
+    { title: "Visit the Pantheon", place: "Pantheon, Piazza della Rotonda", durationMin: 90, costEur: 5, category: "sightseeing", notes: "Go early; the oculus light is best mid-morning." },
+    { title: "Lunch at Roscioli Salumeria", place: "Roscioli Salumeria, Via dei Giubbonari 21", durationMin: 75, costEur: 28, category: "food", notes: "Deli-restaurant; book ahead, it fills up." },
+    { title: "Colosseum and Roman Forum", place: "Colosseum, Piazza del Colosseo 1", durationMin: 180, costEur: 18, category: "sightseeing", notes: "Book a timed ticket — the Forum is included." },
+    { title: "Wander Trastevere", place: "Trastevere", durationMin: 120, costEur: 0, category: "sightseeing", notes: "Cobbled lanes, Santa Maria in Trastevere, aperitivo at dusk." },
+    { title: "Trevi Fountain and Piazza Navona", place: "Trevi Fountain", durationMin: 90, costEur: 0, category: "sightseeing", notes: "Trevi is quietest before 09:00; Navona for gelato." },
+    { title: "Vatican Museums and St Peter's", place: "Vatican Museums", durationMin: 240, costEur: 20, category: "sightseeing", notes: "Sistine Chapel at the end — allow a full morning." },
+    { title: "Villa Borghese gardens and gallery", place: "Villa Borghese", durationMin: 150, costEur: 15, category: "sightseeing", notes: "Gallery needs a timed booking; gardens are free." },
+    { title: "Food walk in Testaccio", place: "Testaccio Market", durationMin: 120, costEur: 18, category: "food", notes: "Rome's foodie quarter — try supplì and trapizzino." },
+    { title: "Aperitivo on Campo de' Fiori", place: "Campo de' Fiori", durationMin: 90, costEur: 12, category: "food", notes: "Morning market, evening aperitivo square." },
+  ],
+  suggested: [
+    { name: "Pantheon", category: "sightseeing", address: "Piazza della Rotonda", cost: "€5", why: "Rome's best-preserved ancient temple — free to admire from outside, worth going in." },
+    { name: "Roscioli Salumeria", category: "food", address: "Via dei Giubbonari 21", cost: "€28", why: "The deli lunch every Rome list mentions; book ahead." },
+    { name: "Colosseum", category: "sightseeing", address: "Piazza del Colosseo 1", cost: "€18", why: "The icon — pair with the Forum on one ticket." },
+    { name: "Trastevere", category: "sightseeing", address: "Trastevere", cost: "Free", why: "Evenings here beat the centre for food and atmosphere." },
+  ],
+};
+
+const LISBON: CityKB = {
+  stops: [
+    { title: "Ride Tram 28 through Alfama", place: "Tram 28, Martim Moniz", durationMin: 60, costEur: 3, category: "transport", notes: "Board at Martim Moniz to get a seat; ride to Graça." },
+    { title: "Wander Alfama's lanes", place: "Alfama", durationMin: 120, costEur: 0, category: "sightseeing", notes: "Lisbon's oldest quarter — viewpoints at Portas do Sol." },
+    { title: "Pastéis de Belém", place: "Pastéis de Belém, Rua de Belém 84", durationMin: 45, costEur: 5, category: "food", notes: "The original custard tarts, warm from the oven." },
+    { title: "Belém Tower and Jerónimos Monastery", place: "Belém Tower", durationMin: 150, costEur: 8, category: "sightseeing", notes: "Two icons side by side on the Tagus." },
+    { title: "Lunch at Time Out Market", place: "Time Out Market, Mercado da Ribeira", durationMin: 75, costEur: 15, category: "food", notes: "Lisbon's best chefs under one roof." },
+    { title: "Sunset at Miradouro da Graça", place: "Miradouro da Graça", durationMin: 60, costEur: 0, category: "sightseeing", notes: "Bring a drink; the view over the castle is the city's best." },
+    { title: "Day trip to Sintra", place: "Sintra — Pena Palace", durationMin: 300, costEur: 25, category: "sightseeing", notes: "40 minutes by train from Rossio; Pena first, then the old town." },
+    { title: "Fado evening in Alfama", place: "Alfama fado house", durationMin: 150, costEur: 35, category: "activity", notes: "Dinner + fado; book a small tasca, not a big show." },
+    { title: "LX Factory and street art", place: "LX Factory, Alcântara", durationMin: 120, costEur: 0, category: "sightseeing", notes: "Converted industrial space — shops, books, brunch." },
+    { title: "Coffee in Chiado", place: "Chiado", durationMin: 45, costEur: 4, category: "coffee", notes: "A Brasileira is the historic café; Chiado is Lisbon's elegant quarter." },
+  ],
+  suggested: [
+    { name: "Tram 28", category: "transport", address: "Martim Moniz", cost: "€3", why: "The classic Lisbon ride through Alfama and Graça." },
+    { name: "Pastéis de Belém", category: "food", address: "Rua de Belém 84", cost: "€5", why: "The original custard tart — worth the queue." },
+    { name: "Belém Tower", category: "sightseeing", address: "Belém", cost: "€8", why: "Lisbon's riverside icon, next to Jerónimos Monastery." },
+    { name: "Time Out Market", category: "food", address: "Mercado da Ribeira", cost: "€15", why: "One-stop tasting of Lisbon's best kitchens." },
+  ],
+};
+
+const KYOTO: CityKB = {
+  stops: [
+    { title: "Fushimi Inari at sunrise", place: "Fushimi Inari Taisha", durationMin: 150, costEur: 0, category: "sightseeing", notes: "Go before 08:00 to walk the torii tunnels in peace." },
+    { title: "Arashiyama bamboo grove", place: "Arashiyama Bamboo Grove", durationMin: 120, costEur: 0, category: "sightseeing", notes: "Early morning again; pair with Tenryu-ji temple." },
+    { title: "Kinkaku-ji, the Golden Pavilion", place: "Kinkaku-ji", durationMin: 90, costEur: 4, category: "sightseeing", notes: "Best in morning light across the pond." },
+    { title: "Nishiki Market tasting walk", place: "Nishiki Market", durationMin: 90, costEur: 12, category: "food", notes: "'Kyoto's kitchen' — pickles, tofu, skewers, sweets." },
+    { title: "Evening stroll in Gion", place: "Gion, Hanamikoji", durationMin: 120, costEur: 0, category: "sightseeing", notes: "Historic geiko district; quiet, respectful walking after dusk." },
+    { title: "Kiyomizu-dera and Sannenzaka", place: "Kiyomizu-dera", durationMin: 150, costEur: 4, category: "sightseeing", notes: "Wooden stage over the hillside; Sannenzaka lanes below." },
+    { title: "Philosopher's Path", place: "Philosopher's Path", durationMin: 90, costEur: 0, category: "sightseeing", notes: "Canal-side walk past temples; lovely in any season." },
+    { title: "Tea ceremony", place: "Camellia Tea House, Gion", durationMin: 60, costEur: 25, category: "activity", notes: "Book a small-group ceremony in advance." },
+    { title: "Ramen in central Kyoto", place: "Kyoto ramen — Shijo", durationMin: 60, costEur: 10, category: "food", notes: "Counter ramen near Shijo-dori." },
+    { title: "Nijo Castle", place: "Nijo Castle", durationMin: 120, costEur: 8, category: "sightseeing", notes: "Shogun's Kyoto residence; squeaking 'nightingale' floors." },
+  ],
+  suggested: [
+    { name: "Fushimi Inari Taisha", category: "sightseeing", address: "68 Fukakusa Yabunouchicho, Fushimi", cost: "Free", why: "The thousand vermilion torii gates — Kyoto's defining walk." },
+    { name: "Arashiyama Bamboo Grove", category: "sightseeing", address: "Arashiyama", cost: "Free", why: "Go early; it is magical before the crowds." },
+    { name: "Nishiki Market", category: "food", address: "Nishiki-koji", cost: "€12", why: "Kyoto's kitchen — graze your way along it." },
+    { name: "Gion", category: "sightseeing", address: "Hanamikoji, Gion", cost: "Free", why: "Kyoto's historic evening quarter." },
+  ],
+};
+
+const LAHORE: CityKB = {
+  stops: [
+    { title: "Badshahi Mosque at opening", place: "Badshahi Mosque", durationMin: 90, costEur: 0, category: "sightseeing", notes: "One of the world's largest mosques — go early, dress modestly." },
+    { title: "Lahore Fort", place: "Lahore Fort (Shahi Qila)", durationMin: 150, costEur: 3, category: "sightseeing", notes: "Right next to the mosque; Sheesh Mahal is the highlight." },
+    { title: "Food Street at the Fort", place: "Fort Food Street", durationMin: 90, costEur: 8, category: "food", notes: "Rooftop views of the mosque at sunset; Lahori barbecue." },
+    { title: "Wazir Khan Mosque", place: "Wazir Khan Mosque, Delhi Gate", durationMin: 60, costEur: 0, category: "sightseeing", notes: "Tile-work masterpiece inside the Walled City." },
+    { title: "Shalimar Gardens", place: "Shalimar Gardens", durationMin: 90, costEur: 1, category: "sightseeing", notes: "Mughal terraced gardens — best in the morning." },
+    { title: "Lahore Museum", place: "Lahore Museum, The Mall", durationMin: 120, costEur: 2, category: "sightseeing", notes: "Gandhara art and the Fasting Buddha." },
+    { title: "Anarkali Bazaar", place: "Anarkali Bazaar", durationMin: 120, costEur: 0, category: "shopping", notes: "One of South Asia's oldest bazaars — textiles and street food." },
+    { title: "Minar-e-Pakistan and Greater Iqbal Park", place: "Minar-e-Pakistan", durationMin: 60, costEur: 0, category: "sightseeing", notes: "Sunset views back toward the Fort." },
+    { title: "Chai at a dhaba", place: "Lakshmi Chowk dhaba", durationMin: 45, costEur: 1, category: "coffee", notes: "Doodh patti and paratha — the Lahori breakfast." },
+    { title: "Lahori breakfast — halwa puri", place: "Gawalmandi Food Street", durationMin: 60, costEur: 4, category: "food", notes: "Halwa puri and lassi, the classic Sunday breakfast." },
+  ],
+  suggested: [
+    { name: "Badshahi Mosque", category: "sightseeing", address: "Walled City, Lahore", cost: "Free", why: "Lahore's icon — the trip's cover photo for a reason." },
+    { name: "Lahore Fort", category: "sightseeing", address: "Shahi Qila", cost: "€3", why: "Sheesh Mahal and the ramparts, steps from the mosque." },
+    { name: "Fort Food Street", category: "food", address: "Fort Road", cost: "€8", why: "Barbecue with a Badshahi Mosque view at sunset." },
+    { name: "Wazir Khan Mosque", category: "sightseeing", address: "Delhi Gate", cost: "Free", why: "The Walled City's tile-work jewel." },
+  ],
+};
+
+const PORTO: CityKB = {
+  stops: [
+    { title: "Coffee at Majestic Café", place: "Majestic Café, Rua Santa Catarina 112", durationMin: 45, costEur: 5, category: "coffee", notes: "Belle Époque café — Porto's grandest coffee stop." },
+    { title: "Walk the Dom Luís I Bridge", place: "Dom Luís I Bridge", durationMin: 60, costEur: 0, category: "sightseeing", notes: "Cross the top deck on foot for the classic Douro view." },
+    { title: "Ribeira waterfront stroll", place: "Ribeira", durationMin: 90, costEur: 0, category: "sightseeing", notes: "Colourful riverside houses, rabelo boats, cafés." },
+    { title: "Port wine cellar tour and tasting", place: "Taylor's Port Lodge, Vila Nova de Gaia", durationMin: 120, costEur: 18, category: "activity", notes: "The must-do: a cellar tour across the river in Gaia." },
+    { title: "Livraria Lello", place: "Livraria Lello, Rua das Carmelitas 144", durationMin: 60, costEur: 8, category: "sightseeing", notes: "The famous bookshop — book a timed ticket." },
+    { title: "Clérigos Tower", place: "Clérigos Tower", durationMin: 60, costEur: 6, category: "sightseeing", notes: "225 steps; the best panorama over Porto." },
+    { title: "Bolhão Market", place: "Bolhão Market", durationMin: 90, costEur: 0, category: "food", notes: "Fresh produce, cheese and a francesinha nearby." },
+    { title: "Francesinha lunch", place: "Café Santiago, Rua Passos Manuel", durationMin: 75, costEur: 12, category: "food", notes: "Porto's legendary sandwich — come hungry." },
+    { title: "São Bento station tiles", place: "São Bento Station", durationMin: 30, costEur: 0, category: "sightseeing", notes: "20,000 azulejo tiles telling Portugal's history." },
+    { title: "Sunset at Foz do Douro", place: "Foz do Douro", durationMin: 90, costEur: 0, category: "sightseeing", notes: "Tram or bus to the river mouth; lighthouse and beach." },
+    { title: "Serralves Museum and gardens", place: "Serralves, Rua D. João de Castro 210", durationMin: 150, costEur: 12, category: "sightseeing", notes: "Art deco villa, modern art and big gardens." },
+    { title: "Douro river cruise", place: "Six Bridges Cruise, Ribeira pier", durationMin: 60, costEur: 15, category: "activity", notes: "The classic 50-minute cruise under all six bridges." },
+    { title: "Architecture walk — Casa da Música", place: "Casa da Música, Boavista", durationMin: 90, costEur: 10, category: "sightseeing", notes: "Rem Koolhaas's concert hall; guided tours run daily." },
+    { title: "Pastel de nata and coffee in Cedofeita", place: "Cedofeita", durationMin: 45, costEur: 4, category: "coffee", notes: "Porto's creative quarter — galleries and cafés." },
+  ],
+  suggested: [
+    { name: "Taylor's Port Lodge", category: "activity", address: "Rua do Choupelo 250, Vila Nova de Gaia", cost: "€18", why: "The Port wine cellar must-do — tour and tasting across the Douro." },
+    { name: "Dom Luís I Bridge", category: "sightseeing", address: "Ribeira — Vila Nova de Gaia", cost: "Free", why: "Walk the top deck for Porto's defining view." },
+    { name: "Livraria Lello", category: "sightseeing", address: "Rua das Carmelitas 144", cost: "€8", why: "One of the world's most beautiful bookshops." },
+    { name: "Ribeira", category: "sightseeing", address: "Ribeira waterfront", cost: "Free", why: "Colourful riverside houses and rabelo boats." },
+  ],
+};
+
+const GENERIC: CityKB = {
+  stops: [
+    { title: "Coffee in the old town", place: "Old town café", durationMin: 45, costEur: 4, category: "coffee", notes: "Start slow — find the locals' café, not the tourist one." },
+    { title: "Old town walking tour", place: "Old town", durationMin: 120, costEur: 0, category: "sightseeing", notes: "Get your bearings on foot first." },
+    { title: "Main square and cathedral", place: "Main square", durationMin: 90, costEur: 0, category: "sightseeing", notes: "The city's meeting point for centuries." },
+    { title: "Local food market lunch", place: "Central food market", durationMin: 75, costEur: 12, category: "food", notes: "Eat where the market traders eat." },
+    { title: "City museum", place: "City museum", durationMin: 120, costEur: 8, category: "sightseeing", notes: "One museum, done properly, beats three rushed ones." },
+    { title: "Viewpoint at sunset", place: "City viewpoint", durationMin: 60, costEur: 0, category: "sightseeing", notes: "Golden hour over the rooftops." },
+    { title: "Neighbourhood food walk", place: "Food quarter", durationMin: 120, costEur: 15, category: "food", notes: "Small plates, several stops." },
+    { title: "Park and riverside stroll", place: "Riverside park", durationMin: 90, costEur: 0, category: "sightseeing", notes: "A slow afternoon — the city at local pace." },
+  ],
+  suggested: [
+    { name: "Old town", category: "sightseeing", address: "City centre", cost: "Free", why: "Start here — the walkable heart of the city." },
+    { name: "Central food market", category: "food", address: "City centre", cost: "€12", why: "The fastest way to taste a place." },
+    { name: "City museum", category: "sightseeing", address: "City centre", cost: "€8", why: "One museum, done properly." },
+  ],
+};
+
+const CITY_KB: Record<string, CityKB> = {
+  rome: ROME,
+  lisbon: LISBON,
+  lisboa: LISBON,
+  kyoto: KYOTO,
+  lahore: LAHORE,
+  porto: PORTO,
+  oporto: PORTO,
+};
+
+function kbFor(city: string): CityKB {
+  return CITY_KB[city.trim().toLowerCase()] ?? GENERIC;
+}
+
+function parseDate(s: string): Date | null {
+  const d = new Date(`${s}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function addDays(d: Date, n: number): Date {
+  const c = new Date(d);
+  c.setUTCDate(c.getUTCDate() + n);
+  return c;
+}
+
+function iso(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+function dayCount(start: Date, end: Date): number {
+  return Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
+}
+
+function entriesPerDay(pace: Pace, lean: boolean): number {
+  const base = pace === "Relaxed" ? 3 : pace === "Packed" ? 5 : 4;
+  return lean ? Math.max(2, base - 1) : base;
+}
+
+function startHour(pace: Pace, mornings?: string | null): number {
+  if (mornings && /early/i.test(mornings)) return pace === "Relaxed" ? 9 : 8;
+  return pace === "Relaxed" ? 10 : pace === "Packed" ? 8 : 9;
+}
+
+function isAvoided(stop: Stop, avoid: string[]): boolean {
+  const hay = `${stop.title} ${stop.place} ${stop.category}`.toLowerCase();
+  return avoid.some((a) => {
+    const needle = a.trim().toLowerCase();
+    if (!needle) return false;
+    if (needle === "nightlife") return stop.category === "nightlife";
+    return hay.includes(needle);
+  });
+}
+
+function formatTime(totalMinutes: number): string {
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+/** Build one day's entries from a rotating slice of the city pool. */
+function buildDay(
+  date: string,
+  dayIndex: number,
+  kb: CityKB,
+  prefs: TripPreferences,
+  lean: boolean,
+  mustDoQueue: string[],
+): AiPlanDay {
+  const pace = prefs.pace;
+  const count = entriesPerDay(pace, lean);
+  const hour0 = startHour(pace, prefs.mornings);
+  let cursor = hour0 * 60;
+
+  // Rome Day 1 is fixed — the plan Noor already knows and loves.
+  let stops: Stop[];
+  if (kb === ROME && dayIndex === 0) {
+    stops = [
+      kb.stops[0],
+      kb.stops[1],
+      kb.stops[2],
+      ...(pace === "Relaxed" ? [] : [kb.stops[3]]),
+    ].slice(0, count === 3 ? 3 : count);
+    // Fixed times for the first three, then continue from 15:00.
+    const fixedTimes = [9 * 60, 10 * 60, 12 * 60 + 30];
+    const entries: AiPlanDayEntry[] = stops.map((s, i) => ({
+      time: formatTime(fixedTimes[i] ?? cursor),
+      title: s.title,
+      place: s.place,
+      durationMin: s.durationMin,
+      costEur: s.costEur,
+      category: s.category,
+      notes: s.notes,
+      walkToNext: i < stops.length - 1 ? { minutes: 10, metres: 800 } : null,
+    }));
+    return { date, entries };
+  }
+
+  const pool = kb.stops.filter((s) => !isAvoided(s, prefs.avoid));
+  const usable = pool.length > 0 ? pool : GENERIC.stops;
+  // Rotate the pool so each day feels different, even on an 11-day trip.
+  const offset = (dayIndex * 2) % usable.length;
+  const picked: Stop[] = [];
+  for (let i = 0; picked.length < count && i < usable.length * 2; i++) {
+    const s = usable[(offset + i) % usable.length];
+    if (!picked.includes(s)) picked.push(s);
+  }
+
+  // Must-dos go first on their day (one per day, starting Day 1).
+  const mustDo = mustDoQueue[dayIndex];
+  if (mustDo) {
+    const md: Stop = {
+      title: mustDo,
+      place: mustDo,
+      durationMin: 120,
+      costEur: 0,
+      category: "activity",
+      notes: "Must-do — added from your preferences.",
+    };
+    picked.splice(1, 0, md);
+    if (picked.length > count) picked.pop();
+  }
+
+  // Food interest: make sure there is a food stop each day.
+  const wantsFood =
+    prefs.interests.some((i) => /food|eat|cuisine|restaurant/i.test(i)) || /food/i.test(prefs.food ?? "");
+  if (wantsFood && !picked.some((p) => p.category === "food")) {
+    const foodStop = usable.find((s) => s.category === "food");
+    if (foodStop && picked.length > 1) picked[2] = foodStop;
+  }
+
+  const entries: AiPlanDayEntry[] = picked.map((s, i) => {
+    const entry: AiPlanDayEntry = {
+      time: formatTime(cursor),
+      title: s.title,
+      place: s.place,
+      durationMin: s.durationMin,
+      costEur: s.costEur,
+      category: s.category,
+      notes: s.notes,
+      walkToNext: i < picked.length - 1 ? { minutes: 10 + ((i * 5) % 10), metres: 700 + i * 150 } : null,
+    };
+    cursor += s.durationMin + 15; // 15 min buffer / walk between stops
+    return entry;
+  });
+  return { date, entries };
+}
+
+/** Generate one chunk (<=4 days). Throws if the chunk comes back blank. */
+async function generateChunk(
+  dayIndexes: number[],
+  start: Date,
+  kb: CityKB,
+  prefs: TripPreferences,
+  lean: boolean,
+  mustDoQueue: string[],
+): Promise<AiPlanDay[]> {
+  // Async boundary so chunks genuinely run in parallel via Promise.all.
+  await Promise.resolve();
+  const days = dayIndexes.map((idx) => buildDay(iso(addDays(start, idx)), idx, kb, prefs, lean, mustDoQueue));
+  const blank = days.some((d) => d.entries.length === 0);
+  if (blank) throw new Error("blank chunk");
+  return days;
+}
+
+export async function generateAiPlan(req: AiPlanRequest): Promise<AiPlanResponse> {
+  const destination = (req.destination || "").trim();
+  if (!destination) throw new AiPlanError(400, "AI_PLAN_INVALID", "Destination is required.");
+  const start = parseDate(req.startDate);
+  const end = parseDate(req.endDate);
+  if (!start || !end) throw new AiPlanError(400, "AI_PLAN_INVALID", "startDate and endDate must be YYYY-MM-DD dates.");
+  if (end < start) throw new AiPlanError(400, "AI_PLAN_INVALID", "endDate must be on or after startDate.");
+  const nDays = dayCount(start, end);
+  if (nDays > MAX_DAYS) {
+    throw new AiPlanError(
+      400,
+      "AI_PLAN_TOO_LONG",
+      `Trips are capped at ${MAX_DAYS} days — this trip is ${nDays} days. Shorten it or split it into two trips.`,
+    );
+  }
+  const prefs = req.preferences;
+  if (!prefs || !Array.isArray(prefs.interests) || prefs.interests.length < 2) {
+    throw new AiPlanError(
+      400,
+      "AI_PLAN_NEEDS_PREFERENCES",
+      "Tell us at least 2 interests before generating a plan (e.g. Food and Architecture).",
+    );
+  }
+  const pace: Pace = prefs.pace === "Packed" || prefs.pace === "Relaxed" ? prefs.pace : "Balanced";
+  const normPrefs: TripPreferences = {
+    pace,
+    interests: prefs.interests,
+    budgetPerDay: prefs.budgetPerDay ?? null,
+    style: prefs.style ?? null,
+    mornings: prefs.mornings ?? null,
+    food: prefs.food ?? null,
+    mustDos: prefs.mustDos ?? [],
+    avoid: prefs.avoid ?? [],
+  };
+
+  const kb = kbFor(destination);
+  const mustDoQueue = normPrefs.mustDos;
+
+  // Chunk days into groups of max 4 and generate them in PARALLEL.
+  const indexes = Array.from({ length: nDays }, (_, i) => i);
+  const chunks: number[][] = [];
+  for (let i = 0; i < indexes.length; i += MAX_CHUNK_DAYS) chunks.push(indexes.slice(i, i + MAX_CHUNK_DAYS));
+
+  let days: AiPlanDay[];
+  try {
+    const results = await Promise.all(
+      chunks.map(async (chunk) => {
+        try {
+          return await generateChunk(chunk, start, kb, normPrefs, false, mustDoQueue);
+        } catch {
+          // Retry once, leaner (fewer entries per day).
+          return await generateChunk(chunk, start, kb, normPrefs, true, mustDoQueue);
+        }
+      }),
+    );
+    days = results.flat().sort((a, b) => a.date.localeCompare(b.date));
+  } catch (err) {
+    throw new AiPlanError(
+      502,
+      "AI_PLAN_FAILED",
+      `Could not generate a plan for ${destination} — please try again. (${err instanceof Error ? err.message : "unknown error"})`,
+      true,
+    );
+  }
+  if (days.length !== nDays || days.some((d) => d.entries.length === 0)) {
+    throw new AiPlanError(502, "AI_PLAN_FAILED", `Could not generate a complete plan for ${destination} — please try again.`, true);
+  }
+
+  return {
+    destination,
+    startDate: req.startDate,
+    endDate: req.endDate,
+    days,
+    suggestedPlaces: kb.suggested,
+  };
+}

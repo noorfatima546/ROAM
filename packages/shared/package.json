@@ -1,0 +1,1 @@
+{"description":"Shared TypeScript types for ROAM (web + api).","devDependencies":{"typescript":"^5.6.0"},"main":"dist/index.js","name":"@roam/shared","private":true,"scripts":{"build":"tsc","typecheck":"tsc --noEmit"},"types":"dist/index.d.ts","version":"0.1.0"}

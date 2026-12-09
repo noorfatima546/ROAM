@@ -49,7 +49,7 @@ services:
       - key: GEMINI_API_KEY
         sync: false # optional — primary real AI planning, FREE tier (Google AI Studio: aistudio.google.com/app/apikey, no credit card). Without it, ROAM tries OpenAI if set, else its built-in offline planner.
       - key: GEMINI_MODEL
-        sync: false # optional — defaults to gemini-2.5-flash if unset
+        sync: false # optional — defaults to gemini-3.5-flash-lite if unset (gemini-2.5-flash was retired for new AI Studio projects and 404s)
       - key: OPENAI_API_KEY
         sync: false # optional — fallback real AI planning (platform.openai.com/api-keys, paid — no permanent free tier). Only used if Gemini is unset or a Gemini chunk fails.
       - key: OPENAI_MODEL

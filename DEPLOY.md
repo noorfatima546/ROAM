@@ -83,12 +83,12 @@ The repo is currently **local only** (branch `main`, no remote, nothing pushed).
 
 Without a key, ROAM plans trips with its built-in offline planner: curated day-by-day plans for Rome, Lisbon, Kyoto, Lahore and Porto, and a generic city-neutral plan for anywhere else. That works, but it is not a real LLM — it cannot plan a city it does not know in detail.
 
-With a Gemini key, `POST /ai/plan` calls Gemini (model `gemini-2.5-flash` by default) instead, chunked at most 4 days per call, with OpenAI (if set) and then the offline planner kept as per-chunk fallbacks if Gemini fails or times out — so a failed AI call never silently shows another city's plan.
+With a Gemini key, `POST /ai/plan` calls Gemini (model `gemini-3.5-flash-lite` by default — `gemini-2.5-flash` was retired for new AI Studio projects in late 2026 and returns HTTP 404 for new keys) instead, chunked at most 4 days per call, with OpenAI (if set) and then the offline planner kept as per-chunk fallbacks if Gemini fails or times out — so a failed AI call never silently shows another city's plan.
 
 1. Create a **free** key at **Google AI Studio: https://aistudio.google.com/app/apikey** (sign in with your Google account — **no credit card needed**). The free tier has daily request limits that vary by model — check the quotas in AI Studio. Hitting the daily limit just falls back to the offline planner for that plan; it never breaks a trip.
 2. In Render → `roam-api` → **Environment**, add:
    - `GEMINI_API_KEY` = the key you just created (paste it there — **never** put it in chat, in git, or in a `.env` file you commit)
-   - `GEMINI_MODEL` = `gemini-2.5-flash` (optional — that is the default if you leave it unset)
+   - `GEMINI_MODEL` = `gemini-3.5-flash-lite` (optional — that is the default if you leave it unset; if you already set `gemini-2.5-flash` in Render, change it to this — the old model 404s for new keys)
 3. Save — Render redeploys the API.
 4. How to tell it worked: create a trip for a city the offline planner does **not** know in detail — e.g. **Marrakech** — and ask ROAM AI to plan it. With Gemini enabled you get a real Marrakech plan (Jemaa el-Fnaa, Koutoubia, souks…); without the key you get the generic "old town / main square" plan. The API also logs `provider=gemini` vs `provider=openai` vs `provider=offline` in the Render logs for each plan.
 5. To go back to the offline planner, delete `GEMINI_API_KEY` from Render and redeploy — no code change needed.

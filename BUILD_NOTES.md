@@ -242,3 +242,34 @@ cover, and Create Trip still had Rome defaults. Root causes:
   and runs the Marrakech test in DEPLOY.md Step 3b.**
 - **Deliberately not built:** B2B, payments/billing, in-app booking
   checkout, email sending; no Vercel/Render/Neon setting changes.
+
+## Gemini model fix — 9 Dec 2026 (gemini-2.5-flash → gemini-3.5-flash-lite)
+
+- **Problem (live, Render logs 03:13 CET):** after the Gemini deploy (commit
+  f32af60d), `[ai] provider=gemini model=gemini-2.5-flash` then `Gemini chunk
+  failed for Lisbon/Kyoto/Lahore/Porto (Gemini request failed (HTTP 404))`
+  for every chunk, falling back to offline. The key reached Google and
+  Gemini was tried — the model itself 404s: Google retired
+  `gemini-2.5-flash` for new users/projects in late 2026 (404 NOT_FOUND,
+  "no longer available to new users"), and the official replacement is
+  `gemini-3.5-flash-lite` (closest, free-tier, about the same price as
+  2.5 Flash); `gemini-3.8-flash` is the other replacement.
+- **Fix:** default model in `apps/api/src/ai/geminiClient.ts` changed from
+  `gemini-2.5-flash` to `gemini-3.5-flash-lite`. `GEMINI_MODEL` env override
+  still works (Noor can also set it in Render as an immediate workaround
+  without waiting for the code push). Endpoint, auth, timeout, chunking,
+  provider order (Gemini → OpenAI → offline) and validation unchanged.
+  Docs updated: `apps/api/.env.example`, `render.yaml`, DEPLOY.md Step 3b.
+- **Verification (local, 9 Dec 2026):** root `npm run build` exit 0,
+  web 22/22 pages, API `tsc --noEmit` clean. Without any key: Lahore →
+  4 days / 16 entries, Badshahi Mosque first, zero Rome words; log
+  `provider=offline`. With a deliberately invalid Gemini key
+  (`AIzaSyInvalidTestKey…`): Google returned HTTP 400, fallback
+  completed in 9.2s with the correct Lahore plan. **The successful
+  Gemini path was NOT tested live — no valid key exists in this VM and
+  none was shared; do not claim a real Gemini plan was verified until
+  Noor redeploys Render with the new default (or sets
+  GEMINI_MODEL=gemini-3.5-flash-lite) and runs the Berlin/Marrakech
+  test in DEPLOY.md Step 3b.**
+- **Deliberately not built:** B2B, payments/billing, in-app booking
+  checkout, email sending; no Vercel/Render/Neon setting changes.

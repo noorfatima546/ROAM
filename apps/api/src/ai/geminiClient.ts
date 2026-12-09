@@ -5,7 +5,9 @@
 // payment method). The API key comes from the GEMINI_API_KEY environment
 // variable and is never logged, never sent to the frontend, and never
 // committed anywhere. Model is configurable via GEMINI_MODEL
-// (default gemini-2.5-flash).
+// (default gemini-3.5-flash-lite — gemini-2.5-flash was retired for new
+// Google AI Studio projects in late 2026 and returns HTTP 404 for new
+// keys, so it must not be the default).
 //
 // If no key is configured, callers fall back to OpenAI (if set) and then
 // to the offline planner in planGenerator.ts — AI planning still works,
@@ -23,7 +25,7 @@
 // plan, never failing the whole trip.
 
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
-const DEFAULT_MODEL = "gemini-2.5-flash";
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_TIMEOUT_MS = 30_000;
 
 export function isGeminiEnabled(): boolean {

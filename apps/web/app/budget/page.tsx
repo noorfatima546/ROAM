@@ -125,7 +125,7 @@ export default function Budget() {
   async function onAddExpense() {
     const value = Number(amount);
     if (!value || value <= 0) { setNotice("Enter an amount above €0."); return; }
-    if (!label.trim()) { setNotice("Give the expense a label, e.g. “Lunch near the Pantheon”."); return; }
+    if (!label.trim()) { setNotice("Give the expense a label, e.g. “Lunch in town”."); return; }
     if (!live) { setNotice("Start the API to record expenses — this budget is saved data only."); return; }
     setBusy(true);
     try {
@@ -191,7 +191,7 @@ export default function Budget() {
         <h2 className="font-semibold">Add an expense</h2>
         <p className="text-sm text-roam-muted mt-1">Recorded against this trip&apos;s budget{live ? "" : " — start the API to save expenses"}.</p>
         <div className="flex flex-wrap gap-2 mt-4 items-end">
-          <div><label className="label">Label</label><input className="input !w-56" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Lunch near the Pantheon" /></div>
+          <div><label className="label">Label</label><input className="input !w-56" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Lunch in town" /></div>
           <div><label className="label">Amount (€)</label><input type="number" min="0" step="0.01" className="input !w-32" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="25" /></div>
           <div><label className="label">Category</label><select className="input !w-auto" value={category} onChange={(e) => setCategory(e.target.value as (typeof EXPENSE_CATEGORIES)[number])}>{EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{catLabel(c)}</option>)}</select></div>
           <div><label className="label">Paid by</label><select className="input !w-auto" value={payer} onChange={(e) => setPayer(e.target.value)}>{payers.map((p) => <option key={p} value={p}>{p}</option>)}</select></div>

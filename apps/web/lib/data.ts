@@ -63,6 +63,33 @@ export const ITINERARY: Record<string, ItineraryEntry[]> = {
     { id: "k1", day: 1, time: "09:00", title: "Fushimi Inari torii gates", kind: "Sight", durationMin: 150, walkMin: 10, cost: 0 },
     { id: "k2", day: 1, time: "13:00", title: "Ramen in Gion", kind: "Lunch", durationMin: 60, walkMin: 15, cost: 12 },
   ],
+  // Lahore 10–13 Feb 2027 — mirrors the backend seed (Badshahi Mosque, Lahore
+  // Fort, Food Street, Wazir Khan, Shalimar). Never fall back to Rome here.
+  lahore: [
+    { id: "lh1", day: 1, time: "09:00", title: "Badshahi Mosque at opening", kind: "Sight", durationMin: 90, walkMin: 0, cost: 0, notes: "One of the world's largest mosques — go early, dress modestly.", place: "Badshahi Mosque, Walled City, Lahore" },
+    { id: "lh2", day: 1, time: "11:00", title: "Lahore Fort", kind: "Sight", durationMin: 150, walkMin: 5, cost: 3, notes: "Right next to the mosque; Sheesh Mahal is the highlight.", place: "Lahore Fort (Shahi Qila)" },
+    { id: "lh3", day: 1, time: "17:30", title: "Food Street at the Fort", kind: "Food", durationMin: 90, walkMin: 5, cost: 8, notes: "Rooftop views of the mosque at sunset; Lahori barbecue.", place: "Fort Food Street" },
+    { id: "lh4", day: 2, time: "09:00", title: "Wazir Khan Mosque", kind: "Sight", durationMin: 60, walkMin: 10, cost: 0, notes: "Tile-work masterpiece inside the Walled City.", place: "Wazir Khan Mosque, Delhi Gate" },
+    { id: "lh5", day: 2, time: "11:30", title: "Anarkali Bazaar", kind: "Shopping", durationMin: 120, walkMin: 10, cost: 0, notes: "One of South Asia's oldest bazaars — textiles and street food.", place: "Anarkali Bazaar" },
+    { id: "lh6", day: 2, time: "14:00", title: "Lahore Museum", kind: "Sight", durationMin: 120, walkMin: 10, cost: 2, notes: "Gandhara art and the Fasting Buddha.", place: "Lahore Museum, The Mall" },
+    { id: "lh7", day: 3, time: "10:00", title: "Shalimar Gardens", kind: "Sight", durationMin: 90, walkMin: 10, cost: 1, notes: "Mughal terraced gardens — best in the morning.", place: "Shalimar Gardens" },
+    { id: "lh8", day: 3, time: "17:00", title: "Minar-e-Pakistan and Greater Iqbal Park", kind: "Sight", durationMin: 60, walkMin: 10, cost: 0, notes: "Sunset views back toward the Fort.", place: "Minar-e-Pakistan" },
+    { id: "lh9", day: 4, time: "09:00", title: "Lahori breakfast — halwa puri", kind: "Food", durationMin: 60, walkMin: 5, cost: 4, notes: "Halwa puri and lassi, the classic breakfast.", place: "Gawalmandi Food Street" },
+  ],
+  // Porto 10–20 Dec 2027 — Dom Luís I Bridge, Port wine cellar, Ribeira,
+  // Livraria Lello. Same rule: never fall back to Rome.
+  porto: [
+    { id: "po1", day: 1, time: "09:00", title: "Coffee at Majestic Café", kind: "Coffee", durationMin: 45, walkMin: 0, cost: 5, notes: "Belle Époque café — Porto's grandest coffee stop.", place: "Majestic Café, Rua Santa Catarina 112" },
+    { id: "po2", day: 1, time: "10:30", title: "Walk the Dom Luís I Bridge", kind: "Sight", durationMin: 60, walkMin: 10, cost: 0, notes: "Cross the top deck on foot for the classic Douro view.", place: "Dom Luís I Bridge" },
+    { id: "po3", day: 1, time: "12:30", title: "Ribeira waterfront stroll", kind: "Sight", durationMin: 90, walkMin: 5, cost: 0, notes: "Colourful riverside houses, rabelo boats, cafés.", place: "Ribeira" },
+    { id: "po4", day: 1, time: "15:00", title: "Port wine cellar tour and tasting", kind: "Sight", durationMin: 120, walkMin: 10, cost: 18, notes: "The must-do: a cellar tour across the river in Gaia.", place: "Taylor's Port Lodge, Vila Nova de Gaia" },
+    { id: "po5", day: 2, time: "10:00", title: "Livraria Lello", kind: "Sight", durationMin: 60, walkMin: 10, cost: 8, notes: "The famous bookshop — book a timed ticket.", place: "Livraria Lello, Rua das Carmelitas 144" },
+    { id: "po6", day: 2, time: "12:00", title: "Clérigos Tower", kind: "Sight", durationMin: 60, walkMin: 5, cost: 6, notes: "225 steps; the best panorama over Porto.", place: "Clérigos Tower" },
+    { id: "po7", day: 2, time: "13:00", title: "Francesinha lunch", kind: "Food", durationMin: 75, walkMin: 10, cost: 12, notes: "Porto's legendary sandwich — come hungry.", place: "Café Santiago, Rua Passos Manuel" },
+    { id: "po8", day: 3, time: "10:00", title: "São Bento station tiles", kind: "Sight", durationMin: 30, walkMin: 5, cost: 0, notes: "20,000 azulejo tiles telling Portugal's history.", place: "São Bento Station" },
+    { id: "po9", day: 3, time: "11:00", title: "Bolhão Market", kind: "Food", durationMin: 90, walkMin: 10, cost: 0, notes: "Fresh produce, cheese and a francesinha nearby.", place: "Bolhão Market" },
+    { id: "po10", day: 3, time: "15:00", title: "Douro river cruise", kind: "Sight", durationMin: 60, walkMin: 10, cost: 15, notes: "The classic 50-minute cruise under all six bridges.", place: "Six Bridges Cruise, Ribeira pier" },
+  ],
 };
 
 export const PLACES: Place[] = [

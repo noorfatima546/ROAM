@@ -19,25 +19,76 @@ function dateForDay(startDate: string, day: number) {
   return d.toISOString().slice(0, 10);
 }
 
+// City-matched extras for the "Also in this trip" sections. Rome content must
+// NEVER appear on another city's trip — non-Rome cities get their own lists
+// (or an honest empty state), never Rome's transport, votes or connections.
+const TRANSPORT_BY_CITY: Record<string, string[]> = {
+  Rome: ["Metro A/B — €1.50 single, €7 day pass; buy at stations.", "Tram 8 to Trastevere — every 10 min, runs to 00:30.", "Walkable centre: most Day 1–2 stops are 5–15 min apart on foot.", "Fiumicino → centre: Leonardo Express €14, ~32 min."],
+  Lahore: ["Walled City on foot: Badshahi Mosque, Lahore Fort and Food Street are steps apart.", "Metrobus / Speedo bus for longer hops across the city.", "Careem or inDrive for the Walled City and Mall Road.", "Airport → Walled City: ~30 min by car, depending on traffic."],
+  Porto: ["Metro: airport → centre in ~25 min; day ticket covers metro, bus and tram.", "Tram 1 along the river to Foz do Douro.", "Walkable centre: Ribeira, Clérigos and Livraria Lello are minutes apart on foot.", "Funicular dos Guindais: Ribeira up to Batalha, €2.50."],
+  Lisbon: ["Tram 28 through Alfama — board early, it fills up fast.", "Metro: airport → centre in ~20 min.", "Walkable old town: Alfama and Chiado are best explored on foot."],
+  Kyoto: ["City bus day pass — the easiest way around the sights.", "Keihan / JR lines for Fushimi Inari and Arashiyama.", "Most central sights are a pleasant walk or cycle apart."],
+};
+const VOTES_BY_CITY: Record<string, Record<string, number>> = {
+  Rome: { "Trastevere food walk": 2, "Sunset at Janiculum": 1, "Day trip to Tivoli": 0 },
+  Lahore: { "Food Street barbecue at sunset": 2, "Anarkali Bazaar walk": 1, "Wazir Khan tile-work tour": 0 },
+  Porto: { "Port wine cellar tasting": 2, "Douro river cruise": 1, "Sunset at Foz do Douro": 0 },
+  Lisbon: { "Tram 28 sunset ride": 2, "Fado night in Alfama": 1, "Day trip to Sintra": 0 },
+  Kyoto: { "Gion evening walk": 2, "Tea ceremony": 1, "Arashiyama early morning": 0 },
+};
+function seedPeopleFor(t: Trip) {
+  // Only Rome has Sara as Editor/Partner. Every other trip starts with Noor
+  // as Owner — never show Sara as a member of a Lahore/Porto trip.
+  return t.city === "Rome"
+    ? [{ name: "Sara", role: "Partner", access: "Editor" }, { name: "Noor Fatima", role: "Owner", access: "Editor" }]
+    : [{ name: "Noor Fatima", role: "Owner", access: "Editor" }];
+}
+function seedVotesFor(t: Trip): Record<string, number> {
+  return VOTES_BY_CITY[t.city] || { [`${t.city} food walk`]: 0, [`${t.city} sunset viewpoint`]: 0 };
+}
+function seedCommentsFor(t: Trip) {
+  return t.city === "Rome"
+    ? [{ author: "Sara", text: "Pantheon at 10am works — can we do gelato right after?", time: "Yesterday" }]
+    : [];
+}
+
 export default function TripWorkspace() {
   const params = useParams();
   const id = String(params.id);
-  const seedTrip = TRIPS.find((t) => t.id === id) || TRIPS[0];
-  const [trip, setTrip] = useState<Trip>(seedTrip);
-  const [entries, setEntries] = useState<ItineraryEntry[]>(ITINERARY[seedTrip.id] || ITINERARY.rome);
+  // Seed fallback is ONLY valid when the URL id actually matches a seed trip
+  // id ("lahore", "rome", …). Live trip ids are cuid() strings, so a live
+  // Lahore trip must never fall back to TRIPS[0] (Rome) — that was the bug.
+  const matchedSeed = TRIPS.find((t) => t.id === id) || null;
+  const [trip, setTrip] = useState<Trip | null>(matchedSeed);
+  const [entries, setEntries] = useState<ItineraryEntry[]>(matchedSeed ? (ITINERARY[matchedSeed.id] || []) : []);
   const [live, setLive] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   useEffect(() => {
     (async () => {
+      setLoading(true); setLoadError("");
       try {
-        if (!(await ensureDemoSession())) return;
+        if (!(await ensureDemoSession())) throw new Error("ROAM API is unreachable.");
         const t = await getTrip(id);
         const liveEntries = await getItinerary(id);
         const days = Math.max(1, Math.round((new Date(t.endDate).getTime() - new Date(t.startDate).getTime()) / 86400000) + 1);
-        setTrip({ id: t.id, title: t.title, city: t.city, country: t.country || "", startDate: t.startDate, endDate: t.endDate, days, budgetTotal: t.budgetTotalEur ?? 0, budgetSpent: 0, budgetEstimated: 0, cover: t.coverUrl || coverFor(t.city), travellers: (t.members || []).map((m: any) => m.name || "Noor"), status: "Planning" });
+        const liveTrip: Trip = { id: t.id, title: t.title, city: t.city, country: t.country || "", startDate: t.startDate, endDate: t.endDate, days, budgetTotal: t.budgetTotalEur ?? 0, budgetSpent: 0, budgetEstimated: 0, cover: t.coverUrl || coverFor(t.city), travellers: (t.members || []).map((m: any) => m.name || "Noor"), status: "Planning" };
+        setTrip(liveTrip);
         setEntries(liveEntries.map((e: any) => mapLiveEntry(e, t.startDate)));
+        setCover(liveTrip.cover);
+        setPeople((t.members || []).length ? (t.members || []).map((m: any) => ({ name: m.name || "Noor", role: m.role || "Member", access: m.access || "Editor" })) : seedPeopleFor(liveTrip));
+        setVotes(seedVotesFor(liveTrip));
+        setComments(seedCommentsFor(liveTrip));
         setLive(true);
-      } catch { /* API down or seed id — keep seed data */ }
+      } catch (e) {
+        // Never silently show another city's itinerary. If this id matches a
+        // seed trip, its own (city-matched) seed data stays, with a warning.
+        // Otherwise there is nothing safe to show — surface the error.
+        if (!matchedSeed) setLoadError(e instanceof Error ? e.message : "Couldn't load this trip — the ROAM API is unreachable. Try again.");
+        else setLoadError("Live trip data couldn't be loaded — showing the saved plan for this trip. Try again to get the latest.");
+      } finally { setLoading(false); }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
   const [day, setDay] = useState(1);
   const [view, setView] = useState<"day" | "all">("day");
@@ -45,19 +96,18 @@ export default function TripWorkspace() {
   const [deleted, setDeleted] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newTime, setNewTime] = useState("10:00");
-  const [cover, setCover] = useState(trip.cover);
-  const [people, setPeople] = useState([
-    { name: "Sara", role: "Partner", access: "Editor" },
-    { name: "Noor Fatima", role: "Owner", access: "Editor" },
-  ]);
+  const [cover, setCover] = useState(matchedSeed?.cover || "");
+  const [people, setPeople] = useState(matchedSeed ? seedPeopleFor(matchedSeed) : [{ name: "Noor Fatima", role: "Owner", access: "Editor" }]);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("Friend");
   const [inviteAccess, setInviteAccess] = useState("Editor");
   const [notice, setNotice] = useState("");
-  const [votes, setVotes] = useState<Record<string, number>>({ "Trastevere food walk": 2, "Sunset at Janiculum": 1, "Day trip to Tivoli": 0 });
+  const [votes, setVotes] = useState<Record<string, number>>(matchedSeed ? seedVotesFor(matchedSeed) : {});
   const [comment, setComment] = useState("");
-  const [comments, setComments] = useState([{ author: "Sara", text: "Pantheon at 10am works — can we do gelato right after?", time: "Yesterday" }]);
+  const [comments, setComments] = useState<{ author: string; text: string; time: string }[]>(matchedSeed ? seedCommentsFor(matchedSeed) : []);
 
+  if (loading) return (<div className="card p-8 text-center"><h1 className="text-2xl font-bold">Loading trip…</h1><p className="text-roam-muted mt-2">Fetching your day-by-day plan.</p></div>);
+  if (!trip) return (<div className="card p-8 text-center border-red-200 bg-red-50"><h1 className="text-2xl font-bold text-red-800">Couldn&apos;t load this trip</h1><p className="text-red-700 mt-2">{loadError || "The ROAM API is unreachable. Try again."}</p><p className="text-sm text-roam-muted mt-2">We&apos;re not showing another trip&apos;s itinerary instead — that would be the wrong city&apos;s plan.</p><button className="btn-primary mt-4" onClick={() => window.location.reload()}>Try again</button><Link href="/trips" className="btn-ghost ml-2">Back to My Trips</Link></div>);
   const days = Array.from({ length: trip.days }, (_, i) => i + 1);
   if (deleted) return (<div className="card p-8 text-center"><h1 className="text-2xl font-bold">Trip deleted</h1><p className="text-roam-muted mt-2">“{trip.title}” and its itinerary, saved places, budget, reminders and workspace were removed.</p><Link href="/trips" className="btn-primary inline-block mt-4">Back to My Trips</Link></div>);
 
@@ -89,6 +139,7 @@ export default function TripWorkspace() {
         </div>
       </div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
+      {loadError && <div className="card p-4 text-sm bg-amber-50 border-amber-200">{loadError}</div>}
 
       {/* DAY-BY-DAY FIRST */}
       <section>
@@ -104,7 +155,7 @@ export default function TripWorkspace() {
             <div className="flex justify-between items-center mb-4"><h3 className="font-semibold">Day {day} — {new Date(trip.startDate).toDateString() === "Invalid Date" ? "" : ""}hour by hour</h3><div className="flex gap-2"><button className="btn-ghost !py-1.5" disabled={day <= 1} onClick={() => setDay(day - 1)}>← Prev</button><button className="btn-ghost !py-1.5" disabled={day >= trip.days} onClick={() => setDay(day + 1)}>Next →</button></div></div>
             <DayTimeline entries={entries} day={day} onDelete={removeEntry} onEdit={(e) => { setNewTitle(e.title); setNewTime(e.time); removeEntry(e); }} />
             <div className="card p-4 mt-5 flex flex-wrap gap-2 items-end">
-              <div className="flex-1 min-w-[200px]"><label className="label">Add a stop — Day {day}</label><input className="input" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="e.g. Gelato at Piazza Navona" /></div>
+              <div className="flex-1 min-w-[200px]"><label className="label">Add a stop — Day {day}</label><input className="input" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder={`e.g. A stop in ${trip.city}`} /></div>
               <input type="time" className="input !w-auto" value={newTime} onChange={(e) => setNewTime(e.target.value)} />
               <button className="btn-primary" onClick={addEntry}>Add entry</button>
             </div>
@@ -125,14 +176,24 @@ export default function TripWorkspace() {
           <h3 className="font-semibold">People &amp; Access</h3><p className="text-sm text-roam-muted">Invite a friend or partner — Editor can change the plan, Viewer can only see it.</p>
           <div className="space-y-2 mt-3">{people.map((p) => (<div key={p.name} className="flex items-center justify-between text-sm"><span><strong>{p.name}</strong> <span className="text-roam-muted">· {p.role}</span></span><span className="flex items-center gap-2"><select className="input !w-auto !py-1.5 !px-2" value={p.access} onChange={(e) => setPeople(people.map((x) => x.name === p.name ? { ...x, access: e.target.value } : x))}><option>Editor</option><option>Viewer</option></select>{p.name !== "Noor Fatima" && <button className="text-red-600 text-xs" onClick={() => setPeople(people.filter((x) => x.name !== p.name))}>Remove</button>}</span></div>))}</div>
           <div className="flex gap-2 mt-4 flex-wrap"><input className="input !w-auto flex-1" placeholder="friend@email.com" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} /><select className="input !w-auto" value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}><option>Friend</option><option>Partner</option><option>Family</option><option>Travel buddy</option></select><select className="input !w-auto" value={inviteAccess} onChange={(e) => setInviteAccess(e.target.value)}><option>Editor</option><option>Viewer</option></select><button className="btn-primary" onClick={() => { if (!inviteEmail.trim()) return; setPeople([...people, { name: inviteEmail, role: inviteRole, access: inviteAccess }]); setInviteEmail(""); setNotice(`Invite sent to ${inviteEmail} as ${inviteRole} (${inviteAccess}).`); }}>Invite</button></div>
-          <p className="text-xs text-roam-muted mt-2">Sara is Editor / Partner on this Rome trip.</p>
+          {trip.city === "Rome" && <p className="text-xs text-roam-muted mt-2">Sara is Editor / Partner on this Rome trip.</p>}
         </section>
 
         <section className="card p-5">
-          <h3 className="font-semibold">Local transport</h3><ul className="text-sm text-slate-600 space-y-2 mt-3 list-disc pl-5"><li>Metro A/B — €1.50 single, €7 day pass; buy at stations.</li><li>Tram 8 to Trastevere — every 10 min, runs to 00:30.</li><li>Walkable centre: most Day 1–2 stops are 5–15 min apart on foot.</li><li>Fiumicino → centre: Leonardo Express €14, ~32 min.</li></ul>
+          <h3 className="font-semibold">Local transport</h3>
+          {(TRANSPORT_BY_CITY[trip.city] || []).length ? (
+            <ul className="text-sm text-slate-600 space-y-2 mt-3 list-disc pl-5">{TRANSPORT_BY_CITY[trip.city].map((t) => <li key={t}>{t}</li>)}</ul>
+          ) : (
+            <p className="text-sm text-roam-muted mt-3">No local transport saved for {trip.city} yet.</p>
+          )}
           <h3 className="font-semibold mt-5">Local activities — vote</h3>
           <div className="space-y-2 mt-2">{Object.entries(votes).map(([name, v]) => <div key={name} className="flex justify-between text-sm"><span>{name}</span><button className="btn-ghost !py-1 !px-3" onClick={() => setVotes({ ...votes, [name]: v + 1 })}>👍 {v} votes</button></div>)}</div>
-          <h3 className="font-semibold mt-5">Local connections</h3><p className="text-sm text-roam-muted mt-1">Elena Petrova (Rome, 14–18 Mar) is also in Rome those dates. <Link href="/buddies" className="text-roam-accent font-medium">View profile →</Link></p>
+          <h3 className="font-semibold mt-5">Local connections</h3>
+          {trip.city === "Rome" ? (
+            <p className="text-sm text-roam-muted mt-1">Elena Petrova (Rome, 14–18 Mar) is also in Rome those dates. <Link href="/buddies" className="text-roam-accent font-medium">View profile →</Link></p>
+          ) : (
+            <p className="text-sm text-roam-muted mt-1">No local connections saved for {trip.city} yet. <Link href="/buddies" className="text-roam-accent font-medium">Find travel buddies →</Link></p>
+          )}
         </section>
 
         <section className="card p-5">

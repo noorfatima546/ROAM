@@ -20,7 +20,7 @@ export default function CreateTrip() {
   const [style, setStyle] = useState("Relaxed");
   const [mornings, setMornings] = useState("Slow — after 9am");
   const [food, setFood] = useState("Local restaurants & markets");
-  const [mustDos, setMustDos] = useState("Pantheon, Colosseum");
+  const [mustDos, setMustDos] = useState("");
   const [avoid, setAvoid] = useState("Crowded tour groups");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -32,10 +32,16 @@ export default function CreateTrip() {
   // -> { plan: { destination, startDate, endDate, days: [{ date, entries: [{ time, title, place, durationMin, costEur, category, notes }] }], suggestedPlaces: [{ name, category, cost }] } }
   // Normalised here to the page's UI shape { places, days: [{ day, date, entries: [{ time, title, kind, durationMin, cost }] }] }.
   const splitList = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+  // ensureDemoSession returns false when the demo login fails (API asleep,
+  // demo user not seeded on the live DB, wrong API URL…). The old code
+  // ignored that and called the AI unauthenticated, so /ai/plan always
+  // 401'd ("Missing auth token") live and the flow fell back to Rome.
+  // Check it here and surface the real cause instead of calling AI blind.
+  const DEMO_LOGIN_ERROR = "Couldn't sign in to the ROAM API — the live service may be asleep (Render free tier takes ~50s to wake), or the demo account isn't set up on the live database yet. Wait a minute and try AI again.";
   async function runAi() {
     setLoading(true); setError(""); setPlan(null);
     try {
-      await ensureDemoSession();
+      if (!(await ensureDemoSession())) throw new Error(DEMO_LOGIN_ERROR);
       const apiPace = pace === "Packed" ? "Packed" : pace === "Slow" ? "Relaxed" : "Relaxed";
       const raw = await generateAiPlan({
         destination: city, startDate: start, endDate: end,
@@ -54,25 +60,32 @@ export default function CreateTrip() {
       });
       setStep(3);
     } catch (e) {
-      // Fallback draft so the flow never silently fails; clearly labelled.
+      // No fallback plan: the old fallback was a hardcoded Rome plan
+      // (Pantheon / Roscioli), which got saved into new trips for other
+      // cities — a Lahore trip literally got an Italy itinerary. On failure
+      // show the error, stay on preferences, and let the user retry the AI
+      // or create an empty trip to fill in manually. Never invent places.
       setError(e instanceof ApiError ? e.message : "AI plan generation failed.");
-      setPlan({
-        source: "fallback",
-        places: [
-          { name: "Pantheon", category: "Sight", cost: 5 },
-          { name: "Sant'Eustachio Il Caffè", category: "Coffee", cost: 4 },
-          { name: "Roscioli Salumeria", category: "Food", cost: 28 },
-          { name: "Piazza Navona", category: "Wander", cost: 0 },
-        ],
-        days: [
-          { day: 1, entries: [
-            { time: "09:00", title: "Sant'Eustachio Il Caffè", kind: "Coffee", durationMin: 45, cost: 4 },
-            { time: "10:00", title: "Pantheon", kind: "Sight", durationMin: 90, cost: 5 },
-            { time: "12:30", title: "Roscioli Salumeria", kind: "Lunch", durationMin: 75, cost: 28 },
-          ]},
-        ],
-      });
-      setStep(3);
+      setPlan(null);
+    } finally { setLoading(false); }
+  }
+
+  // City-aware must-do hint — never suggest Rome places for another city.
+  const mustDoHint: Record<string, string> = {
+    Rome: "Pantheon, Colosseum", Lahore: "Badshahi Mosque", Porto: "Port wine cellar, Dom Luís I Bridge",
+    Lisbon: "Tram 28", Kyoto: "Fushimi Inari",
+  };
+  const mustDoPlaceholder = `Places you definitely want${mustDoHint[city.trim()] ? ` — e.g. ${mustDoHint[city.trim()]}` : ""}`;
+
+  async function createEmptyTrip() {
+    setLoading(true); setError("");
+    try {
+      if (!(await ensureDemoSession())) throw new Error(DEMO_LOGIN_ERROR);
+      const days = Math.max(1, Math.round((new Date(end).getTime() - new Date(start).getTime()) / 86400000) + 1);
+      const trip = await createTrip({ title: `${city} trip`, destination: city, city, startDate: start, endDate: end, budgetTotalEur: (Number(budgetDay) || 80) * days });
+      router.push(`/trips/${trip.id}`);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Couldn't save the trip — the ROAM API is unreachable. Check your connection and try again.");
     } finally { setLoading(false); }
   }
 
@@ -84,8 +97,11 @@ export default function CreateTrip() {
       {error && (
         <div className="card p-5 border-red-200 bg-red-50">
           <h3 className="font-semibold text-red-800">AI generation didn&apos;t reach the live service</h3>
-          <p className="text-sm text-red-700 mt-1">{error} A starter draft is shown below so you can keep going — nothing was silently dropped.</p>
-          <button className="btn-primary mt-3" onClick={runAi} disabled={loading}>{loading ? "Trying again…" : "Try AI again"}</button>
+          <p className="text-sm text-red-700 mt-1">{error} No plan was created — try AI again, or create an empty trip and fill it in yourself. We won&apos;t invent a plan for {city}.</p>
+          <div className="flex gap-2 mt-3 flex-wrap">
+            <button className="btn-primary" onClick={runAi} disabled={loading}>{loading ? "Trying again…" : "Try AI again"}</button>
+            <button className="btn-ghost" onClick={createEmptyTrip} disabled={loading}>{loading ? "Creating…" : "Create an empty trip instead"}</button>
+          </div>
         </div>
       )}
 
@@ -112,7 +128,7 @@ export default function CreateTrip() {
             <div><label className="label">Mornings</label><select className="input" value={mornings} onChange={(e) => setMornings(e.target.value)}><option>Slow — after 9am</option><option>Early — before 8am</option><option>Flexible</option></select></div>
             <div><label className="label">Food</label><select className="input" value={food} onChange={(e) => setFood(e.target.value)}><option>Local restaurants &amp; markets</option><option>Street food</option><option>Fine dining</option><option>Vegetarian-friendly</option></select></div>
           </div>
-          <div><label className="label">Must-dos</label><input className="input" value={mustDos} onChange={(e) => setMustDos(e.target.value)} placeholder="Places you definitely want" /></div>
+          <div><label className="label">Must-dos</label><input className="input" value={mustDos} onChange={(e) => setMustDos(e.target.value)} placeholder={mustDoPlaceholder} /></div>
           <div><label className="label">Things to avoid</label><input className="input" value={avoid} onChange={(e) => setAvoid(e.target.value)} placeholder="Crowds, long queues…" /></div>
           <div className="flex gap-2"><button className="btn-ghost" onClick={() => setStep(1)}>← Back</button><button className="btn-primary" disabled={interests.length < 2 || loading} onClick={runAi}>{loading ? "ROAM AI is building your plan…" : "Ask ROAM AI to build my plan →"}</button></div>
         </div>
@@ -124,7 +140,7 @@ export default function CreateTrip() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={coverFor(city)} alt={`${city} cover`} className="w-full h-44 object-cover" />
             <div className="p-6">
-              <h2 className="text-xl font-semibold">{city} — AI-suggested plan {plan.source === "fallback" && <span className="pill ml-2">Starter draft (API offline)</span>}</h2>
+              <h2 className="text-xl font-semibold">{city} — AI-suggested plan</h2>
               <p className="text-sm text-roam-muted mt-1">{start} – {end} · {pace} pace · €{budgetDay}/day · {interests.join(", ")}</p>
               <h3 className="font-semibold mt-5 mb-2">Suggested places</h3>
               <div className="flex flex-wrap gap-2">{(plan.places || []).map((p: any, i: number) => <span key={i} className="pill !py-1.5 !px-3">{p.name} · {p.category}{p.cost !== undefined ? ` · €${p.cost}` : ""}</span>)}</div>
@@ -141,7 +157,7 @@ export default function CreateTrip() {
                 <button className="btn-primary" disabled={loading} onClick={async () => {
                   setLoading(true); setError("");
                   try {
-                    await ensureDemoSession();
+                    if (!(await ensureDemoSession())) throw new Error(DEMO_LOGIN_ERROR);
                     const days = Math.max(1, Math.round((new Date(end).getTime() - new Date(start).getTime()) / 86400000) + 1);
                     const trip = await createTrip({ title: `${city} trip`, destination: city, city, startDate: start, endDate: end, budgetTotalEur: (Number(budgetDay) || 80) * days });
                     for (const d of plan.days || []) {

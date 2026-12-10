@@ -22,7 +22,7 @@ function serializeExpense(e: any) {
   };
 }
 
-const expenseCategory = z.enum(["Stay", "Food", "Transport", "Sights", "Other"]);
+const expenseCategory = z.enum(["Flights", "Stay", "Food", "Transport", "Sights", "Other"]);
 
 async function findTripForUser(req: AuthRequest, tripId: string) {
   return prisma.trip.findFirst({
@@ -85,9 +85,18 @@ budgetRouter.post("/trips/:id/budget/expenses", async (req: AuthRequest, res) =>
   const budgetRow = await getOrCreateBudget(trip);
   const perCategory = parseJson<Record<string, number>>(budgetRow.perCategory, {});
   perCategory[d.category] = (perCategory[d.category] ?? 0) + d.amount;
+  // Splits must move with the expense, or the "who paid / who owes" lines
+  // go stale the moment an expense is added: spent said €432 while the
+  // split still said Noor €184 + Sara €128 = €312. The payer's share
+  // grows by the expense amount (a new payer gets a new split row); the
+  // seed splits are the baseline for money already paid, so they are kept.
+  const splits = parseJson<{ name: string; amountEur: number }[]>(budgetRow.splits, []);
+  const payerSplit = splits.find((s) => s.name === d.payer);
+  if (payerSplit) payerSplit.amountEur += d.amount;
+  else splits.push({ name: d.payer, amountEur: d.amount });
   const budget = await prisma.budget.update({
     where: { tripId: trip.id },
-    data: { spent: Math.max(0, (budgetRow.spent ?? 0) + d.amount), perCategory: JSON.stringify(perCategory) },
+    data: { spent: Math.max(0, (budgetRow.spent ?? 0) + d.amount), perCategory: JSON.stringify(perCategory), splits: JSON.stringify(splits) },
   });
   return res.status(201).json({ expense: serializeExpense(expense), budget: serialize(budget) });
 });
@@ -101,9 +110,15 @@ budgetRouter.delete("/trips/:id/budget/expenses/:expenseId", async (req: AuthReq
   if (trip.budget) {
     const perCategory = parseJson<Record<string, number>>(trip.budget.perCategory, {});
     perCategory[expense.category] = Math.max(0, (perCategory[expense.category] ?? 0) - expense.amount);
+    // Keep the split in step with the delete, mirroring the add handler:
+    // the payer's share shrinks by the deleted amount (floored at €0),
+    // so splits always sum to spent.
+    const splits = parseJson<{ name: string; amountEur: number }[]>(trip.budget.splits, []);
+    const payerSplit = splits.find((s) => s.name === expense.payer);
+    if (payerSplit) payerSplit.amountEur = Math.max(0, payerSplit.amountEur - expense.amount);
     const budget = await prisma.budget.update({
       where: { tripId: trip.id },
-      data: { spent: Math.max(0, (trip.budget.spent ?? 0) - expense.amount), perCategory: JSON.stringify(perCategory) },
+      data: { spent: Math.max(0, (trip.budget.spent ?? 0) - expense.amount), perCategory: JSON.stringify(perCategory), splits: JSON.stringify(splits) },
     });
     return res.json({ budget: serialize(budget) });
   }

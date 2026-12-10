@@ -40,6 +40,7 @@ function publicUser(u: any) {
     pace: u.pace ?? null,
     interests: parseJson<string[]>(u.interests, []),
     budgetPerDay: u.budgetPerDay ?? null,
+    totalBudget: u.totalBudget ?? null,
     bio: u.bio ?? null,
     avatarUrl: u.avatarUrl ?? null,
     notifications: parseNotifications(u.notifications),
@@ -151,6 +152,7 @@ const updateProfileSchema = z.object({
   pace: z.string().nullable().optional(),
   interests: z.array(z.string()).optional(),
   budgetPerDay: z.number().nullable().optional(),
+  totalBudget: z.number().nullable().optional(),
   bio: z.string().nullable().optional(),
   avatarUrl: z.string().nullable().optional(),
 });
@@ -233,6 +235,7 @@ authRouter.patch("/me", authMiddleware, async (req: AuthRequest, res) => {
   if (d.pace !== undefined) data.pace = d.pace;
   if (d.interests !== undefined) data.interests = JSON.stringify(d.interests);
   if (d.budgetPerDay !== undefined) data.budgetPerDay = d.budgetPerDay;
+  if (d.totalBudget !== undefined) data.totalBudget = d.totalBudget;
   if (d.bio !== undefined) data.bio = d.bio;
   if (d.avatarUrl !== undefined) data.avatarUrl = d.avatarUrl;
   const user = await prisma.user.update({ where: { id: req.userId }, data });

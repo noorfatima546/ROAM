@@ -37,7 +37,6 @@ a { color: inherit; }
 .page-title { @apply text-[26px] sm:text-[30px] leading-[1.2] font-semibold text-roam-navy tracking-[-0.01em]; }
 .section-title { @apply text-xl leading-snug font-semibold text-roam-navy; }
 .card-title { @apply text-base font-semibold text-roam-navy; }
-.page-subtitle { @apply text-roam-muted mt-1; }
 
 .card { @apply bg-white rounded-card shadow-soft border border-slate-100; }
 .btn-primary { @apply bg-roam-navy text-white rounded-full px-5 py-2.5 text-sm font-medium hover:opacity-90 disabled:opacity-50; }

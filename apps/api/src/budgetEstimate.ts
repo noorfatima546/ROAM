@@ -65,20 +65,49 @@ export function buildBudgetEstimate(
   // estimate everywhere it is shown. If the activities alone already use
   // the whole total, the allowance is 0 and the trip is over budget.
   const remaining = total != null ? Math.max(0, total - activitiesCostEur) : 0;
-  const flightsEur = Math.round(remaining * 0.4);
-  const stayEur = remaining - flightsEur + foodEur.stay;
+  let flightsEur = Math.round(remaining * 0.4);
+  let stayEur = remaining - flightsEur + foodEur.stay;
+  let food = foodEur.food;
+  let transport = foodEur.transport;
+  let sights = foodEur.sights;
+  let other = foodEur.other;
+  let note =
+    "Estimate — flights and hotel are an allowance inside your total budget, not live prices. Book flights and stays separately; the split above is a guide, not a quote.";
+  // The split must always add up to the total. When the planned activities
+  // alone cost more than the total, the activity buckets are scaled to fit
+  // the total (activitiesCostEur above still reports the real cost, and
+  // the note says so) — the flights/stay allowance is 0 in that case.
+  if (total != null && activitiesCostEur > total) {
+    const scale = total / activitiesCostEur;
+    const scaled: Record<string, number> = {};
+    for (const [k, v] of [["flights", 0], ["stay", foodEur.stay], ["food", food], ["transport", transport], ["sights", sights], ["other", other]] as [string, number][]) {
+      scaled[k] = Math.round(v * scale);
+    }
+    const sum = Object.values(scaled).reduce((a, b) => a + b, 0);
+    // Fix any rounding drift on the largest bucket so the split is exact.
+    const largest = (Object.entries(scaled) as [string, number][]).sort((a, b) => b[1] - a[1])[0][0];
+    scaled[largest] += total - sum;
+    flightsEur = scaled.flights;
+    stayEur = scaled.stay;
+    food = scaled.food;
+    transport = scaled.transport;
+    sights = scaled.sights;
+    other = scaled.other;
+    note =
+      `Estimate — your planned activities cost €${activitiesCostEur}, more than your €${total} total budget, so the split below is scaled to fit the total. Flights and hotel are an allowance inside it, not live prices.`;
+  }
   return {
     totalBudgetEur: total,
     perDayEur: total != null && nDays > 0 ? Math.round(total / nDays) : null,
     flightsEur,
     stayEur,
-    foodEur: foodEur.food,
-    transportEur: foodEur.transport,
-    sightsEur: foodEur.sights,
-    otherEur: foodEur.other,
+    foodEur: food,
+    transportEur: transport,
+    sightsEur: sights,
+    otherEur: other,
     activitiesCostEur,
     estimated: true,
-    note: "Estimate — flights and hotel are an allowance inside your total budget, not live prices. Book flights and stays separately; the split above is a guide, not a quote.",
+    note,
   };
 }
 

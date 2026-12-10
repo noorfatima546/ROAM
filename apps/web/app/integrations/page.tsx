@@ -67,7 +67,7 @@ export default function Integrations() {
 
   async function onConnect(p: (typeof PROVIDERS)[number]) {
     const connected = !!connections[p.id]?.connected;
-    if (!live) { setNotice("The API is unreachable — connect/disconnect needs the live server. Start the API and try again."); return; }
+    if (!live) { setNotice("Sign in to connect — nothing was changed."); return; }
     setBusy((cur) => ({ ...cur, [p.id]: true }));
     try {
       if (connected) {
@@ -107,7 +107,8 @@ export default function Integrations() {
     setRunning(true);
     setToolOut("");
     if (!live) {
-      setToolOut(JSON.stringify({ tool, result: "API offline — showing sample response only. Start the API to run the tool for real.", sample: tool === "list_trips" ? [{ id: "rome", title: "Rome with Sara" }] : tool === "get_budget" ? { total: 800, estimated: 740, spent: 312 } : { ok: true } }, null, 2));
+      // No fake sample output: the tool never ran, so say so plainly.
+      setToolOut(JSON.stringify({ error: "Sign in to run MCP tools — nothing was run." }, null, 2));
       setRunning(false);
       return;
     }
@@ -127,7 +128,7 @@ export default function Integrations() {
 
   return (
     <div className="space-y-6">
-      <div><h1 className="page-title">MCP Integrations</h1><p className="text-roam-muted mt-1">Connect ROAM to ChatGPT, Claude and Gemini through MCP — they can read your plans, and only change things with your approval.{live ? "" : " (Showing saved data — start the API for live connections and activity.)"}</p></div>
+      <div><h1 className="page-title">MCP Integrations</h1><p className="text-roam-muted mt-1">Connect ROAM to ChatGPT, Claude and Gemini through MCP — they can read your plans, and only change things with your approval.</p></div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
       <div className="card p-5"><p className="text-sm"><strong>Server URL:</strong> <code className="bg-slate-100 px-2 py-0.5 rounded">https://mcp.roam.app/v1</code></p><p className="text-sm text-roam-muted mt-2">Paste this URL into your AI assistant&apos;s MCP settings, then connect below. Booking, payments, messaging and buddy connections are <strong>never</strong> exposed via MCP — those always need you, in ROAM.</p></div>
       <div className="grid md:grid-cols-3 gap-4">

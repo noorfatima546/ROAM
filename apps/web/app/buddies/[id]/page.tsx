@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { BUDDIES } from "@/lib/data";
+import { BUDDIES, FALLBACK_PHOTO } from "@/lib/data";
+import { fmtDate } from "@/lib/mappers";
 import { getBuddy, getTravelRequests, expressInterest, reportBuddy, blockBuddy, unblockBuddy, getBlockedBuddies, ensureDemoSession, ApiError } from "@/lib/api";
 
 type BuddyCard = {
@@ -10,14 +11,6 @@ type BuddyCard = {
   match: number; tags: string[]; bio: string; photo: string;
   destination: string; dates: string; startDate: string; endDate: string;
 };
-
-const FALLBACK_PHOTO = "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80";
-
-function fmtDate(d: string) {
-  const dt = new Date(d + "T00:00:00");
-  if (isNaN(dt.getTime())) return d;
-  return dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-}
 
 // Backend traveller: { id, name, age, homeCity, destination, startDate, endDate,
 // matchPercent, interests[], bio, photoUrl } — no trips/rating in the API shape.
@@ -95,8 +88,9 @@ export default function BuddyProfile() {
 
   async function onInterested() {
     if (interested) return;
+    // Nothing is marked until the API confirms it — no local-only interest.
+    if (!live) { setNotice("Sign in to send a connection request — nothing was sent."); return; }
     setInterested(true);
-    if (!live) { setNotice("Marked interested locally — start the API to send a real connection request."); return; }
     try {
       await expressInterest(b.id);
       setNotice(`Connection request sent to ${b.name} — pending until they accept. A connection forms only when both sides say yes.`);
@@ -107,7 +101,7 @@ export default function BuddyProfile() {
   }
 
   async function onReport() {
-    if (!live) { setNotice("Start the API to send a report — reports are stored on the server."); return; }
+    if (!live) { setNotice("Sign in to send a report — nothing was sent."); return; }
     setReportBusy(true);
     try {
       await reportBuddy(b.id, { reason, details: details.trim() || undefined });
@@ -122,7 +116,7 @@ export default function BuddyProfile() {
   }
 
   async function onBlock() {
-    if (!live) { setNotice("Start the API to block a traveller — blocks are stored on the server."); return; }
+    if (!live) { setNotice("Sign in to block a traveller — nothing was blocked."); return; }
     setBlockBusy(true);
     try {
       await blockBuddy(b.id);
@@ -136,7 +130,7 @@ export default function BuddyProfile() {
   }
 
   async function onUnblock(id: string, name?: string) {
-    if (!live) { setNotice("Start the API to unblock — blocks are stored on the server."); return; }
+    if (!live) { setNotice("Sign in to unblock — nothing was changed."); return; }
     setBlockBusy(true);
     try {
       await unblockBuddy(id);
@@ -177,14 +171,11 @@ export default function BuddyProfile() {
         <img src={b.photo} alt={b.name} className="w-full h-56 object-cover" />
         <div className="p-6">
           <div className="flex justify-between flex-wrap gap-2"><h1 className="page-title">{b.name}, {b.age}</h1><span className="pill !bg-emerald-100 !text-emerald-800 !py-1.5 !px-3">{b.match}% compatibility</span></div>
-          <p className="text-roam-muted">{b.from}{b.trips ? ` · ${b.trips} trips` : ""}{b.rating ? ` · ★ ${b.rating}` : ""} · Verified traveller{live ? "" : " · (showing saved data — start the API for the live profile)"}</p>
+          <p className="text-roam-muted">{b.from}{b.trips ? ` · ${b.trips} trips` : ""}{b.rating ? ` · ★ ${b.rating}` : ""}</p>
           {loading && <p className="text-sm text-roam-muted mt-2">Loading profile…</p>}
           <p className="mt-3">{b.bio}</p>
           <div className="flex flex-wrap gap-1.5 mt-3">{b.tags.map((t) => <span key={t} className="pill">{t}</span>)}</div>
-          <div className="grid md:grid-cols-2 gap-4 mt-5">
-            <div className="bg-slate-50 rounded-2xl p-4"><h3 className="font-semibold text-sm">Travel style</h3><p className="text-sm text-roam-muted mt-1">Relaxed pace, one big sight a day, local food over fine dining. Early-ish mornings, slow evenings.</p></div>
-            <div className="bg-slate-50 rounded-2xl p-4"><h3 className="font-semibold text-sm">Looking for</h3><p className="text-sm text-roam-muted mt-1">{b.destination} · {b.dates || (b.startDate ? `${fmtDate(b.startDate)} – ${fmtDate(b.endDate)}` : "")} · share a day plan, a meal, or the whole trip.</p></div>
-          </div>
+          <div className="bg-slate-50 rounded-2xl p-4 mt-5"><h3 className="font-semibold text-sm">Looking for</h3><p className="text-sm text-roam-muted mt-1">{b.destination} · {b.dates || (b.startDate ? `${fmtDate(b.startDate)} – ${fmtDate(b.endDate)}` : "")} · share a day plan, a meal, or the whole trip.</p></div>
           <div className="bg-slate-50 rounded-2xl p-4 mt-4">
             <h3 className="font-semibold text-sm">Why this match</h3>
             {breakdown ? (
@@ -240,7 +231,7 @@ export default function BuddyProfile() {
             })}
           </ul>
         ) : (
-          <p className="text-sm text-roam-muted mt-3">{live ? "You haven't blocked anyone." : "Start the API to see your blocked list."}</p>
+          <p className="text-sm text-roam-muted mt-3">{live ? "You haven't blocked anyone." : "Sign in to see your blocked list."}</p>
         )}
       </div>
     </div>

@@ -38,6 +38,7 @@ model User {
   pace      String?
   interests String   @default("[]") // JSON string[]
   budgetPerDay Float?
+  totalBudget Float? // default TOTAL budget for a whole trip, incl. flights + hotel
   bio       String?
   avatarUrl String?
   notifications String @default("{}") // JSON NotificationPreferences
@@ -80,6 +81,7 @@ model Trip {
   expenses   BudgetExpense[]
   reminders  Reminder[]
   comments   Comment[]
+  votes      TripVote[]
 }
 
 model TripMember {
@@ -153,7 +155,7 @@ model BudgetExpense {
   tripId    String
   label     String
   amount    Float
-  category  String // Stay | Food | Transport | Sights | Other
+  category  String // Flights | Stay | Food | Transport | Sights | Other
   payer     String
   date      String? // YYYY-MM-DD
   note      String?
@@ -288,6 +290,7 @@ model TravelRequest {
   endDate     String // YYYY-MM-DD
   travellers  Int    @default(1)
   budgetPerDay Float?
+  totalBudget Float? // TOTAL budget for the whole trip, incl. flights + hotel
   interests   String @default("[]") // JSON string[]
   notes       String?
   userId      String?
@@ -324,6 +327,20 @@ model Comment {
   createdAt DateTime @default(now())
 
   trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+}
+
+// One vote per person per activity name on a trip (a second vote from the
+// same person is a no-op, not a double count).
+model TripVote {
+  id        String   @id @default(cuid())
+  tripId    String
+  name      String
+  userId    String?
+  createdAt DateTime @default(now())
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@unique([tripId, name, userId])
 }
 
 // Password-reset tokens (forgot-password flow).

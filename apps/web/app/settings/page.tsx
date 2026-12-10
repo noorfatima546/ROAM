@@ -6,14 +6,16 @@ import { USER } from "@/lib/data";
 import { getMe, updateMe, updateNotifications, changePassword, logout, ensureDemoSession, ApiError } from "@/lib/api";
 
 // PATCH /auth/me { name, homeCity, currency, language, travelStyle, pace,
-// interests[], budgetPerDay, bio, avatarUrl, email? } -> { user }.
+// interests[], totalBudget, bio, avatarUrl, email? } -> { user }.
 // PATCH /auth/me/notifications { emailReminders, push, reminderLeadTime
 // ("same-day"|"1-day"|"3-days"|"1-week"), tripUpdates, buddyMessages,
 // weeklyDigest } -> { user, notifications }.
-// Falls back to seed data only if the API is unreachable.
+// The form starts empty of live data and is filled from the API (GET
+// /auth/me) when signed in; the seed profile below is only the initial
+// shape before the API answers — saving is blocked until it does.
 type Profile = {
   name: string; email: string; homeCity: string; currency: string; language: string;
-  travelStyle: string; pace: string; interests: string; budgetPerDay: string; bio: string; avatarUrl: string;
+  travelStyle: string; pace: string; interests: string; totalBudget: string; bio: string; avatarUrl: string;
 };
 type Notifs = {
   emailReminders: boolean; push: boolean; reminderLeadTime: string;
@@ -23,7 +25,7 @@ type Notifs = {
 const SEED_PROFILE: Profile = {
   name: USER.name, email: USER.email, homeCity: USER.city, currency: USER.currency,
   language: USER.language, travelStyle: USER.style, pace: "Relaxed", interests: "",
-  budgetPerDay: "", bio: "", avatarUrl: "",
+  totalBudget: "", bio: "", avatarUrl: "",
 };
 const SEED_NOTIFS: Notifs = {
   emailReminders: true, push: true, reminderLeadTime: "1-day",
@@ -72,7 +74,7 @@ export default function Settings() {
           currency: u.currency || "EUR", language: u.language || "English",
           travelStyle: u.travelStyle || USER.style, pace: u.pace || "Relaxed",
           interests: Array.isArray(u.interests) ? u.interests.join(", ") : "",
-          budgetPerDay: u.budgetPerDay != null ? String(u.budgetPerDay) : "",
+          totalBudget: u.totalBudget != null ? String(u.totalBudget) : "",
           bio: u.bio || "", avatarUrl: u.avatarUrl || "",
         });
         const n = u.notifications || {};
@@ -92,7 +94,7 @@ export default function Settings() {
     setProfile((cur) => ({ ...cur, [k]: e.target.value }));
 
   async function onSaveProfile() {
-    if (!live) { setProfileMsg("Start the API to save your profile — this is saved data only."); return; }
+    if (!live) { setProfileMsg("Sign in to save your profile — nothing was saved."); return; }
     if (!profile.name.trim()) { setProfileMsg("Name can't be empty."); return; }
     setSavingProfile(true);
     setProfileMsg("");
@@ -102,7 +104,7 @@ export default function Settings() {
         currency: profile.currency, language: profile.language,
         travelStyle: profile.travelStyle, pace: profile.pace,
         interests: profile.interests.split(",").map((s) => s.trim()).filter(Boolean),
-        budgetPerDay: profile.budgetPerDay === "" ? undefined : Number(profile.budgetPerDay),
+        totalBudget: profile.totalBudget === "" ? null : Number(profile.totalBudget),
         bio: profile.bio, avatarUrl: profile.avatarUrl.trim() || undefined,
         email: profile.email.trim() || undefined,
       });
@@ -116,7 +118,7 @@ export default function Settings() {
   }
 
   async function onSaveNotifs() {
-    if (!live) { setNotifMsg("Start the API to save notification settings — these are saved defaults only."); return; }
+    if (!live) { setNotifMsg("Sign in to save notification settings — nothing was saved."); return; }
     setSavingNotifs(true);
     setNotifMsg("");
     try {
@@ -139,7 +141,7 @@ export default function Settings() {
   }
 
   async function onChangePassword() {
-    if (!live) { setPasswordMsg("Start the API to change your password — this is saved data only."); return; }
+    if (!live) { setPasswordMsg("Sign in to change your password — nothing was changed."); return; }
     if (!currentPassword || !newPassword) { setPasswordMsg("Enter your current password and a new one."); return; }
     if (newPassword.length < 8) { setPasswordMsg("New password must be at least 8 characters."); return; }
     if (newPassword !== confirmPassword) { setPasswordMsg("The new passwords don’t match."); return; }
@@ -168,7 +170,7 @@ export default function Settings() {
 
   return (
     <div className="space-y-6 max-w-2xl">
-      <div><h1 className="page-title">Profile &amp; Settings</h1><p className="text-roam-muted mt-1">How ROAM talks to you — and what currency it prices things in.{live ? "" : " (Showing saved data — start the API for your live profile.)"}</p></div>
+      <div><h1 className="page-title">Profile &amp; Settings</h1><p className="text-roam-muted mt-1">How ROAM talks to you — and what currency it prices things in.</p></div>
       {loading && <p className="text-sm text-roam-muted">Loading your profile…</p>}
       <div className="card p-6 space-y-4">
         <div className="flex items-center gap-4">
@@ -206,7 +208,7 @@ export default function Settings() {
               {["Slow", "Relaxed", "Moderate", "Fast"].map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
           </div>
-          <div><label className="label">Budget / day (€)</label><input type="number" min="0" className="input" value={profile.budgetPerDay} onChange={set("budgetPerDay")} placeholder="80" /></div>
+          <div><label className="label">Total trip budget (€)</label><input type="number" min="0" className="input" value={profile.totalBudget} onChange={set("totalBudget")} placeholder="800" /><p className="text-xs text-roam-muted mt-1">Whole trip, flights + hotel included.</p></div>
         </div>
         <div><label className="label">Interests (comma-separated)</label><input className="input" value={profile.interests} onChange={set("interests")} placeholder="Food, History, Hiking" /></div>
         <div><label className="label">Bio</label><textarea className="input" rows={3} value={profile.bio} onChange={set("bio")} placeholder="A little about how you like to travel…" /></div>

@@ -1,5 +1,7 @@
-// Seed / fallback data mirroring the backend seed. Used when the API is
-// unreachable so every page still renders; live API data is preferred.
+// Shared data + the ONE cover system (hardcoded city covers + safeCover).
+// There is no seed-trip / seed-place / seed-reminder data here any more:
+// pages start empty and only ever show live API data (Wave 2, 10 Dec 2026).
+// BUDDIES below is still the Discovery demo list — see its note.
 export type Trip = {
   id: string; title: string; city: string; country: string;
   startDate: string; endDate: string; days: number;
@@ -91,100 +93,14 @@ export function safeCover(url: string | null | undefined, city: string): string 
   return url;
 }
 
-export const TRIPS: Trip[] = [
-  { id: "rome", title: "Rome with Sara", city: "Rome", country: "Italy", startDate: "2027-03-14", endDate: "2027-03-18", days: 5, budgetTotal: 800, budgetSpent: 312, budgetEstimated: 740, cover: COVERS.Rome, travellers: ["Noor", "Sara"], status: "Planning" },
-  { id: "lisbon", title: "Lisbon slow weekend", city: "Lisbon", country: "Portugal", startDate: "2027-05-02", endDate: "2027-05-05", days: 4, budgetTotal: 600, budgetSpent: 0, budgetEstimated: 420, cover: COVERS.Lisbon, travellers: ["Noor"], status: "Draft" },
-  { id: "kyoto", title: "Kyoto in autumn", city: "Kyoto", country: "Japan", startDate: "2027-10-12", endDate: "2027-10-16", days: 5, budgetTotal: 1400, budgetSpent: 0, budgetEstimated: 1180, cover: COVERS.Kyoto, travellers: ["Noor"], status: "Draft" },
-  { id: "lahore", title: "Lahore food & forts", city: "Lahore", country: "Pakistan", startDate: "2027-02-10", endDate: "2027-02-13", days: 4, budgetTotal: 450, budgetSpent: 0, budgetEstimated: 310, cover: COVERS.Lahore, travellers: ["Noor"], status: "Idea" },
-  { id: "porto", title: "Porto, slow & tasty", city: "Porto", country: "Portugal", startDate: "2027-12-10", endDate: "2027-12-20", days: 11, budgetTotal: 900, budgetSpent: 0, budgetEstimated: 770, cover: COVERS.Porto, travellers: ["Noor"], status: "Planning" },
-];
+// Generic avatar photo for a traveller with no photo — one constant,
+// shared by Discovery, Results, Profile, Connections and Messages
+// (Wave 2 dedup: it was copy-pasted into all five).
+export const FALLBACK_PHOTO = "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80";
 
-export const ROME_DAY1: ItineraryEntry[] = [
-  { id: "r1", day: 1, time: "09:00", title: "Sant'Eustachio Il Caffè", kind: "Coffee", durationMin: 45, walkMin: 0, cost: 4, notes: "Start slow — famous gran caffè near the Pantheon.", place: "Piazza di Sant'Eustachio, Rome" },
-  { id: "r2", day: 1, time: "10:00", title: "Pantheon", kind: "Sight", durationMin: 90, walkMin: 5, cost: 5, notes: "Booked entry — go before the midday crowds.", place: "Piazza della Rotonda, Rome" },
-  { id: "r3", day: 1, time: "12:30", title: "Roscioli Salumeria", kind: "Lunch", durationMin: 75, walkMin: 10, cost: 28, notes: "Carbonara + burrata. Sara's pick.", place: "Via dei Giubbonari, Rome" },
-  { id: "r4", day: 1, time: "15:00", title: "Piazza Navona & gelato", kind: "Wander", durationMin: 90, walkMin: 8, cost: 6, notes: "Gelato at Gelateria del Teatro on the way back." },
-  { id: "r5", day: 1, time: "19:30", title: "Dinner in Trastevere", kind: "Dinner", durationMin: 120, walkMin: 15, cost: 42, notes: "Trattoria Da Enzo — arrive early, no bookings." },
-];
-export const ROME_DAY2: ItineraryEntry[] = [
-  { id: "r6", day: 2, time: "09:30", title: "Colosseum & Forum", kind: "Sight", durationMin: 180, walkMin: 10, cost: 18 },
-  { id: "r7", day: 2, time: "13:00", title: "Lunch near Monti", kind: "Lunch", durationMin: 60, walkMin: 12, cost: 22 },
-  { id: "r8", day: 2, time: "16:00", title: "Villa Borghese gardens", kind: "Wander", durationMin: 120, walkMin: 15, cost: 0 },
-  { id: "r9", day: 2, time: "20:00", title: "Aperitivo in Monti", kind: "Drinks", durationMin: 90, walkMin: 10, cost: 16 },
-];
-export const ITINERARY: Record<string, ItineraryEntry[]> = {
-  rome: [...ROME_DAY1, ...ROME_DAY2,
-    { id: "r10", day: 3, time: "09:00", title: "Vatican Museums", kind: "Sight", durationMin: 180, walkMin: 10, cost: 20 },
-    { id: "r11", day: 3, time: "13:30", title: "Prati lunch", kind: "Lunch", durationMin: 60, walkMin: 8, cost: 24 },
-    { id: "r12", day: 3, time: "17:00", title: "Sunset at Janiculum Hill", kind: "Wander", durationMin: 90, walkMin: 20, cost: 0 },
-    { id: "r13", day: 4, time: "10:00", title: "Testaccio Market", kind: "Food", durationMin: 120, walkMin: 10, cost: 15 },
-    { id: "r14", day: 4, time: "13:00", title: "Farewell lunch", kind: "Lunch", durationMin: 90, walkMin: 5, cost: 30 },
-  ],
-  // Lisbon / Kyoto fallbacks — one distinct stop each (mirrors the backend
-  // seed's AI plan; the live API returns the full plan with every day
-  // covered). Never fall back to Rome here.
-  lisbon: [
-    { id: "l1", day: 1, time: "09:00", title: "Ride Tram 28 through Alfama", kind: "Sight", durationMin: 60, walkMin: 5, cost: 3, place: "Tram 28, Martim Moniz" },
-    { id: "l2", day: 1, time: "11:00", title: "Wander Alfama's lanes", kind: "Sight", durationMin: 120, walkMin: 10, cost: 0, place: "Alfama" },
-    { id: "l3", day: 1, time: "13:00", title: "Pastéis de Belém", kind: "Food", durationMin: 45, walkMin: 5, cost: 5, place: "Pastéis de Belém, Rua de Belém 84" },
-    { id: "l4", day: 1, time: "15:00", title: "Belém Tower and Jerónimos Monastery", kind: "Sight", durationMin: 150, walkMin: 10, cost: 8, place: "Belém Tower" },
-    { id: "l5", day: 2, time: "12:00", title: "Lunch at Time Out Market", kind: "Food", durationMin: 75, walkMin: 10, cost: 15, place: "Time Out Market, Mercado da Ribeira" },
-    { id: "l6", day: 2, time: "17:00", title: "Sunset at Miradouro da Graça", kind: "Sight", durationMin: 60, walkMin: 10, cost: 0, place: "Miradouro da Graça" },
-    { id: "l7", day: 2, time: "19:30", title: "Fado evening in Alfama", kind: "Food", durationMin: 150, walkMin: 10, cost: 35, place: "Alfama fado house" },
-    { id: "l8", day: 3, time: "09:00", title: "Day trip to Sintra", kind: "Sight", durationMin: 300, walkMin: 10, cost: 25, place: "Sintra — Pena Palace" },
-    { id: "l9", day: 3, time: "15:00", title: "LX Factory and street art", kind: "Sight", durationMin: 120, walkMin: 10, cost: 0, place: "LX Factory, Alcântara" },
-    { id: "l10", day: 4, time: "10:00", title: "Coffee in Chiado", kind: "Coffee", durationMin: 45, walkMin: 5, cost: 4, place: "Chiado" },
-  ],
-  kyoto: [
-    { id: "k1", day: 1, time: "08:00", title: "Fushimi Inari at sunrise", kind: "Sight", durationMin: 150, walkMin: 10, cost: 0, place: "Fushimi Inari Taisha" },
-    { id: "k2", day: 1, time: "11:00", title: "Arashiyama bamboo grove", kind: "Sight", durationMin: 120, walkMin: 10, cost: 0, place: "Arashiyama Bamboo Grove" },
-    { id: "k3", day: 1, time: "14:00", title: "Kinkaku-ji, the Golden Pavilion", kind: "Sight", durationMin: 90, walkMin: 10, cost: 4, place: "Kinkaku-ji" },
-    { id: "k4", day: 2, time: "10:00", title: "Nishiki Market tasting walk", kind: "Food", durationMin: 90, walkMin: 10, cost: 12, place: "Nishiki Market" },
-    { id: "k5", day: 2, time: "17:00", title: "Evening stroll in Gion", kind: "Sight", durationMin: 120, walkMin: 10, cost: 0, place: "Gion, Hanamikoji" },
-    { id: "k6", day: 3, time: "09:00", title: "Kiyomizu-dera and Sannenzaka", kind: "Sight", durationMin: 150, walkMin: 10, cost: 4, place: "Kiyomizu-dera" },
-    { id: "k7", day: 3, time: "13:00", title: "Philosopher's Path", kind: "Sight", durationMin: 90, walkMin: 10, cost: 0, place: "Philosopher's Path" },
-    { id: "k8", day: 3, time: "15:00", title: "Tea ceremony", kind: "Food", durationMin: 60, walkMin: 10, cost: 25, place: "Camellia Tea House, Gion" },
-    { id: "k9", day: 4, time: "12:00", title: "Ramen in central Kyoto", kind: "Food", durationMin: 60, walkMin: 10, cost: 10, place: "Kyoto ramen — Shijo" },
-    { id: "k10", day: 4, time: "14:00", title: "Nijo Castle", kind: "Sight", durationMin: 120, walkMin: 10, cost: 8, place: "Nijo Castle" },
-  ],
-  // Lahore 10–13 Feb 2027 — mirrors the backend seed (Badshahi Mosque, Lahore
-  // Fort, Food Street, Wazir Khan, Shalimar). Never fall back to Rome here.
-  lahore: [
-    { id: "lh1", day: 1, time: "09:00", title: "Badshahi Mosque at opening", kind: "Sight", durationMin: 90, walkMin: 0, cost: 0, notes: "One of the world's largest mosques — go early, dress modestly.", place: "Badshahi Mosque, Walled City, Lahore" },
-    { id: "lh2", day: 1, time: "11:00", title: "Lahore Fort", kind: "Sight", durationMin: 150, walkMin: 5, cost: 3, notes: "Right next to the mosque; Sheesh Mahal is the highlight.", place: "Lahore Fort (Shahi Qila)" },
-    { id: "lh3", day: 1, time: "17:30", title: "Food Street at the Fort", kind: "Food", durationMin: 90, walkMin: 5, cost: 8, notes: "Rooftop views of the mosque at sunset; Lahori barbecue.", place: "Fort Food Street" },
-    { id: "lh4", day: 2, time: "09:00", title: "Wazir Khan Mosque", kind: "Sight", durationMin: 60, walkMin: 10, cost: 0, notes: "Tile-work masterpiece inside the Walled City.", place: "Wazir Khan Mosque, Delhi Gate" },
-    { id: "lh5", day: 2, time: "11:30", title: "Anarkali Bazaar", kind: "Shopping", durationMin: 120, walkMin: 10, cost: 0, notes: "One of South Asia's oldest bazaars — textiles and street food.", place: "Anarkali Bazaar" },
-    { id: "lh6", day: 2, time: "14:00", title: "Lahore Museum", kind: "Sight", durationMin: 120, walkMin: 10, cost: 2, notes: "Gandhara art and the Fasting Buddha.", place: "Lahore Museum, The Mall" },
-    { id: "lh7", day: 3, time: "10:00", title: "Shalimar Gardens", kind: "Sight", durationMin: 90, walkMin: 10, cost: 1, notes: "Mughal terraced gardens — best in the morning.", place: "Shalimar Gardens" },
-    { id: "lh8", day: 3, time: "17:00", title: "Minar-e-Pakistan and Greater Iqbal Park", kind: "Sight", durationMin: 60, walkMin: 10, cost: 0, notes: "Sunset views back toward the Fort.", place: "Minar-e-Pakistan" },
-    { id: "lh9", day: 4, time: "09:00", title: "Lahori breakfast — halwa puri", kind: "Food", durationMin: 60, walkMin: 5, cost: 4, notes: "Halwa puri and lassi, the classic breakfast.", place: "Gawalmandi Food Street" },
-  ],
-  // Porto 10–20 Dec 2027 — Dom Luís I Bridge, Port wine cellar, Ribeira,
-  // Livraria Lello. Same rule: never fall back to Rome.
-  porto: [
-    { id: "po1", day: 1, time: "09:00", title: "Coffee at Majestic Café", kind: "Coffee", durationMin: 45, walkMin: 0, cost: 5, notes: "Belle Époque café — Porto's grandest coffee stop.", place: "Majestic Café, Rua Santa Catarina 112" },
-    { id: "po2", day: 1, time: "10:30", title: "Walk the Dom Luís I Bridge", kind: "Sight", durationMin: 60, walkMin: 10, cost: 0, notes: "Cross the top deck on foot for the classic Douro view.", place: "Dom Luís I Bridge" },
-    { id: "po3", day: 1, time: "12:30", title: "Ribeira waterfront stroll", kind: "Sight", durationMin: 90, walkMin: 5, cost: 0, notes: "Colourful riverside houses, rabelo boats, cafés.", place: "Ribeira" },
-    { id: "po4", day: 1, time: "15:00", title: "Port wine cellar tour and tasting", kind: "Sight", durationMin: 120, walkMin: 10, cost: 18, notes: "The must-do: a cellar tour across the river in Gaia.", place: "Taylor's Port Lodge, Vila Nova de Gaia" },
-    { id: "po5", day: 2, time: "10:00", title: "Livraria Lello", kind: "Sight", durationMin: 60, walkMin: 10, cost: 8, notes: "The famous bookshop — book a timed ticket.", place: "Livraria Lello, Rua das Carmelitas 144" },
-    { id: "po6", day: 2, time: "12:00", title: "Clérigos Tower", kind: "Sight", durationMin: 60, walkMin: 5, cost: 6, notes: "225 steps; the best panorama over Porto.", place: "Clérigos Tower" },
-    { id: "po7", day: 2, time: "13:00", title: "Francesinha lunch", kind: "Food", durationMin: 75, walkMin: 10, cost: 12, notes: "Porto's legendary sandwich — come hungry.", place: "Café Santiago, Rua Passos Manuel" },
-    { id: "po8", day: 3, time: "10:00", title: "São Bento station tiles", kind: "Sight", durationMin: 30, walkMin: 5, cost: 0, notes: "20,000 azulejo tiles telling Portugal's history.", place: "São Bento Station" },
-    { id: "po9", day: 3, time: "11:00", title: "Bolhão Market", kind: "Food", durationMin: 90, walkMin: 10, cost: 0, notes: "Fresh produce, cheese and a francesinha nearby.", place: "Bolhão Market" },
-    { id: "po10", day: 3, time: "15:00", title: "Douro river cruise", kind: "Sight", durationMin: 60, walkMin: 10, cost: 15, notes: "The classic 50-minute cruise under all six bridges.", place: "Six Bridges Cruise, Ribeira pier" },
-  ],
-};
-
-export const PLACES: Place[] = [
-  { id: "p1", name: "Pantheon", city: "Rome", category: "Sight", price: "€5", rating: 4.9, image: COVERS.Rome, address: "Piazza della Rotonda", cost: 5, tags: ["Iconic", "History"] },
-  { id: "p2", name: "Sant'Eustachio Il Caffè", city: "Rome", category: "Coffee", price: "€4", rating: 4.8, image: "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80", address: "Piazza di Sant'Eustachio", cost: 4, tags: ["Coffee", "Local favourite"] },
-  { id: "p3", name: "Roscioli Salumeria", city: "Rome", category: "Food", price: "€€", rating: 4.8, image: "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=800&q=80", address: "Via dei Giubbonari", cost: 28, tags: ["Pasta", "Book ahead"] },
-  { id: "p4", name: "Fushimi Inari Shrine", city: "Kyoto", category: "Sight", price: "Free", rating: 4.9, image: COVERS.Kyoto, address: "Fushimi Ward", cost: 0, tags: ["Iconic", "Sunrise"] },
-  { id: "p5", name: "Badshahi Mosque", city: "Lahore", category: "Sight", price: "Free", rating: 4.9, image: COVERS.Lahore, address: "Walled City, Lahore", cost: 0, tags: ["Iconic", "History"] },
-  { id: "p6", name: "Tram 28", city: "Lisbon", category: "Sight", price: "€3", rating: 4.7, image: COVERS.Lisbon, address: "Alfama, Lisbon", cost: 3, tags: ["Iconic", "Views"] },
-];
-
+// BUDDIES is still the Discovery demo list: Travel Buddies profiles have
+// no seed-free offline mode yet (removing it would empty Discovery when
+// the API is down). Flagged for Noor's decision — see BUILD_NOTES.md.
 export const BUDDIES = [
   { id: "b1", name: "Maya Chen", age: 29, from: "London, UK", trips: 14, rating: 4.9, match: 92, tags: ["Slow travel", "Food", "Museums"], bio: "Slow mornings, long lunches, one big sight a day. Planning a Lisbon long weekend in May.", photo: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=400&q=80", destination: "Lisbon", dates: "7–10 May 2027" },
   { id: "b2", name: "Jonas Weber", age: 31, from: "Berlin, DE", trips: 22, rating: 4.8, match: 88, tags: ["Hiking", "Photography", "Trains"], bio: "Train-first traveller. Looking for a hiking buddy in the Dolomites this summer.", photo: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80", destination: "Dolomites", dates: "Jun 2027" },
@@ -196,19 +112,5 @@ export const BUDDIES = [
   { id: "b8", name: "Elena Petrova", age: 29, from: "Edinburgh, UK", trips: 13, rating: 4.9, match: 75, tags: ["Museums", "Cafés", "Walking"], bio: "Walking tours and café stops. Rome in March, open to sharing a day plan.", photo: "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=400&q=80", destination: "Rome", dates: "14–18 Mar 2027" },
 ];
 
-export const INBOX_ITEMS = [
-  { id: "i1", source: "Instagram link", title: "Roscioli Salumeria — Rome", category: "Food", status: "Needs review", detail: "AI extracted: pasta deli & restaurant, Via dei Giubbonari, ~€28. Confidence 92%.", image: "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=800&q=80" },
-  { id: "i2", source: "Screenshot", title: "Gelateria del Teatro", category: "Food", status: "Needs review", detail: "AI extracted: gelato, near Piazza Navona, ~€6. Confidence 88%.", image: "https://images.unsplash.com/photo-1563805042-7684c019e1cb?auto=format&fit=crop&w=800&q=80" },
-  { id: "i3", source: "Note", title: "Pantheon", category: "Sight", status: "Saved", detail: "Confirmed and saved to Saved Places · Rome.", image: COVERS.Rome },
-];
-
-export const REMINDERS = [
-  { id: "rem1", title: "Book Pantheon entry tickets", trip: "Rome with Sara", due: "2027-02-20", group: "Overdue", lead: "2 weeks before" },
-  { id: "rem2", title: "Check passport expiry", trip: "Kyoto in spring", due: "2027-03-01", group: "Today & tomorrow", lead: "1 month before" },
-  { id: "rem3", title: "Pay guesthouse deposit — Lisbon", trip: "Lisbon slow weekend", due: "2027-03-05", group: "This week", lead: "1 week before" },
-  { id: "rem4", title: "Download offline maps — Rome", trip: "Rome with Sara", due: "2027-03-10", group: "Later", lead: "3 days before" },
-  { id: "rem5", title: "Confirm Trastevere dinner", trip: "Rome with Sara", due: "2027-02-15", group: "Done", lead: "Done" },
-];
-
 export const MCP_TOOLS = ["list_trips","get_trip","get_itinerary","list_saved_places","get_budget","list_reminders","list_inbox","search_buddies","add_to_itinerary","create_reminder","save_inbox_item","draft_day_plan"];
-export const USER = { name: "Noor Fatima", firstName: "Noor", city: "London", currency: "EUR", language: "English", style: "Relaxed", email: "noor@example.com" };
+export const USER = { name: "Noor Fatima", firstName: "Noor", city: "London", currency: "EUR", language: "English", style: "Relaxed", email: "noor.fatima@example.com" };

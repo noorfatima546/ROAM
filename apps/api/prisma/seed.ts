@@ -13,6 +13,11 @@ const KYOTO_COVER = getCoverForCity("Kyoto");
 const LAHORE_COVER = getCoverForCity("Lahore");
 const PORTO_COVER = getCoverForCity("Porto");
 
+// Roscioli is a restaurant, not a landmark — its photo must be food, never
+// the Rome city cover (Colosseum). Unsplash restaurant photo, HTTP 200
+// verified; also the photo lib/data.ts already uses for this place.
+const ROSCIOLI_PHOTO = "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=800&q=80";
+
 async function main() {
   const noor = await prisma.user.upsert({
     where: { email: "noor.fatima@example.com" },
@@ -179,7 +184,7 @@ async function main() {
   // --- Saved places (8, with photos) ---
   const places = [
     { name: "Pantheon", city: "Rome", category: "sightseeing", address: "Piazza della Rotonda, Rome", cost: "€5", duration: "1.5 hours", notes: "Best mid-morning.", photoUrl: ROME_COVER.coverUrl, tripId: rome.id },
-    { name: "Roscioli Salumeria", city: "Rome", category: "food", address: "Via dei Giubbonari 21, Rome", cost: "€28", duration: "1.25 hours", notes: "Book ahead.", photoUrl: ROME_COVER.coverUrl, tripId: rome.id },
+    { name: "Roscioli Salumeria", city: "Rome", category: "food", address: "Via dei Giubbonari 21, Rome", cost: "€28", duration: "1.25 hours", notes: "Book ahead.", photoUrl: ROSCIOLI_PHOTO, tripId: rome.id },
     { name: "Sant'Eustachio Il Caffè", city: "Rome", category: "coffee", address: "Piazza di Sant'Eustachio 82, Rome", cost: "€4", duration: "45 min", notes: "Standing espresso.", photoUrl: ROME_COVER.coverUrl, tripId: rome.id },
     { name: "Badshahi Mosque", city: "Lahore", category: "sightseeing", address: "Walled City, Lahore", cost: "Free", duration: "1.5 hours", notes: "Lahore's icon.", photoUrl: LAHORE_COVER.coverUrl, tripId: lahore.id },
     { name: "Taylor's Port Lodge", city: "Porto", category: "activity", address: "Rua do Choupelo 250, Vila Nova de Gaia", cost: "€18", duration: "2 hours", notes: "Port wine cellar must-do.", photoUrl: PORTO_COVER.coverUrl, tripId: porto.id },
@@ -194,7 +199,7 @@ async function main() {
 
   // --- Travel Inbox ---
   const inbox = [
-    { sourceType: "link", sourceUrl: "https://www.instagram.com/p/roscioli-rome", status: "needs-review", name: "Roscioli Salumeria", city: "Rome", category: "food", address: "Via dei Giubbonari 21, Rome", cost: "€28", notes: "Seen on Instagram — deli lunch in Rome." },
+    { sourceType: "link", sourceUrl: "https://www.instagram.com/p/roscioli-rome", status: "needs-review", name: "Roscioli Salumeria", city: "Rome", category: "food", address: "Via dei Giubbonari 21, Rome", cost: "€28", notes: "Seen on Instagram — deli lunch in Rome.", photoUrl: ROSCIOLI_PHOTO },
     { sourceType: "link", sourceUrl: "https://www.instagram.com/p/tram28-lisbon", status: "needs-review", name: "Tram 28", city: "Lisbon", category: "transport", address: "Martim Moniz, Lisbon", cost: "€3", notes: "Tram ride through Alfama." },
     { sourceType: "note", text: "That port wine cellar in Gaia Sara mentioned", status: "needs-review", name: "Taylor's Port Lodge", city: "Porto", category: "activity", address: "Rua do Choupelo 250, Vila Nova de Gaia", cost: "€18", notes: "From Sara's note." },
     { sourceType: "screenshot", text: "Screenshot of a Kyoto tea house", status: "saved", name: "Camellia Tea House", city: "Kyoto", category: "activity", address: "Gion, Kyoto", cost: "€25", notes: "Tea ceremony — already saved." },

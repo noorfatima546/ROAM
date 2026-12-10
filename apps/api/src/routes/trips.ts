@@ -130,24 +130,56 @@ tripsRouter.get("/:id", async (req: AuthRequest, res) => {
     t.budget = { id: b.id, tripId: b.tripId, total: b.total, estimated: b.estimated, spent: b.spent, perCategory: parseJson(b.perCategory, {}), splits: parseJson(b.splits, []) };
   }
   t.comments = (trip as any).comments;
+  // Votes: aggregated counts per activity name, plus which ones this user
+  // already voted for (so the UI can show a voted state, not double count).
+  const voteRows = await prisma.tripVote.findMany({ where: { tripId: trip.id } });
+  const votes: Record<string, number> = {};
+  for (const v of voteRows) votes[v.name] = (votes[v.name] ?? 0) + 1;
+  t.votes = votes;
+  t.votedByMe = voteRows.filter((v: any) => v.userId === req.userId).map((v: any) => v.name);
   return res.json({ trip: t });
 });
 
-tripsRouter.put("/:id", async (req: AuthRequest, res) => {
-  const parsed = createTripSchema.partial().safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: { message: parsed.error.issues.map((i) => i.message).join(", ") } });
-  const d = parsed.data;
-  const existing = await prisma.trip.findFirst({ where: { id: req.params.id, ownerId: req.userId } });
-  if (!existing) return res.status(404).json({ error: { message: "Trip not found" } });
-  // If the city changed, the cover must change with it.
-  const update: any = { ...d };
-  if (d.city || d.destination) {
-    const cover = await resolveCoverForCity(d.city ?? d.destination ?? existing.city);
-    update.coverKey = cover.coverKey;
-    update.coverUrl = cover.coverUrl;
-  }
-  const trip = await prisma.trip.update({ where: { id: req.params.id }, data: update, include: { members: true, itinerary: true } });
-  return res.json({ trip: await serializeTrip(trip) });
+// Trip comments — POST only; GET /trips/:id already returns t.comments.
+// Only trip owners/members can comment.
+tripsRouter.post("/:id/comments", async (req: AuthRequest, res) => {
+  const parsed = z.object({ text: z.string().trim().min(1).max(1000) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { message: "Write a comment first" } });
+  const trip = await prisma.trip.findFirst({
+    where: { id: req.params.id, OR: [{ ownerId: req.userId }, { members: { some: { userId: req.userId } } }] },
+  });
+  if (!trip) return res.status(404).json({ error: { message: "Trip not found" } });
+  const me = await prisma.user.findUnique({ where: { id: req.userId } });
+  const comment = await prisma.comment.create({
+    data: { tripId: trip.id, authorId: req.userId ?? null, authorName: me?.name ?? "Noor", text: parsed.data.text },
+  });
+  return res.status(201).json({ comment });
+});
+
+// Trip votes — one vote per person per activity name. A repeat vote is a
+// no-op (alreadyVoted: true) so counts never double. Returns the updated
+// counts so the UI only updates after the server confirms.
+tripsRouter.post("/:id/votes", async (req: AuthRequest, res) => {
+  const parsed = z.object({ name: z.string().trim().min(1).max(120) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: { message: "Pick something to vote for" } });
+  const trip = await prisma.trip.findFirst({
+    where: { id: req.params.id, OR: [{ ownerId: req.userId }, { members: { some: { userId: req.userId } } }] },
+  });
+  if (!trip) return res.status(404).json({ error: { message: "Trip not found" } });
+  const countVotes = async () => {
+    const rows = await prisma.tripVote.findMany({ where: { tripId: trip.id } });
+    const votes: Record<string, number> = {};
+    for (const v of rows) votes[v.name] = (votes[v.name] ?? 0) + 1;
+    return votes;
+  };
+  const existing = await prisma.tripVote.findFirst({
+    where: { tripId: trip.id, name: parsed.data.name, userId: req.userId },
+  });
+  if (existing) return res.json({ vote: existing, alreadyVoted: true, votes: await countVotes() });
+  const vote = await prisma.tripVote.create({
+    data: { tripId: trip.id, name: parsed.data.name, userId: req.userId ?? null },
+  });
+  return res.status(201).json({ vote, alreadyVoted: false, votes: await countVotes() });
 });
 
 tripsRouter.delete("/:id", async (req: AuthRequest, res) => {

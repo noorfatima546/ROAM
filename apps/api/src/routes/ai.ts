@@ -65,8 +65,21 @@ aiRouter.post("/trips/:id/plan-with-ai", async (req: AuthRequest, res) => {
     const plan = await generateAiPlan(parsed.data);
     // Persist: replace previously AI-suggested entries, keep hand-added ones.
     await prisma.itineraryEntry.deleteMany({ where: { tripId: trip.id, aiSuggested: true } });
+    // But a hand-added / seeded stop must not come back as a near-duplicate:
+    // the seed's Rome Day 1 ("The Pantheon" 10:00) and a regenerated day
+    // ("Visit the Pantheon" 10:00) are the same stop. Skip a generated
+    // entry when an entry with the same date + time + place/title already
+    // exists on the trip, so Regenerate never doubles the timeline.
+    const stopKey = (s: string) =>
+      s.toLowerCase().replace(/^(visit|explore|lunch at|dinner at|coffee at|breakfast at|tour of|walk through|a |the )/i, "").replace(/[^a-z0-9]/g, "");
+    const existing = await prisma.itineraryEntry.findMany({ where: { tripId: trip.id } });
+    const seen = new Set(existing.map((e: any) => `${e.date}|${e.time}|${stopKey(e.place || e.title)}`));
     for (const day of plan.days) {
       for (const e of day.entries) {
+        const key = `${day.date}|${e.time}|${stopKey(e.place || e.title)}`;
+        const titleKey = `${day.date}|${e.time}|${stopKey(e.title)}`;
+        if (seen.has(key) || seen.has(titleKey)) continue;
+        seen.add(key); seen.add(titleKey);
         await prisma.itineraryEntry.create({
           data: {
             tripId: trip.id, date: day.date, time: e.time, title: e.title, place: e.place,

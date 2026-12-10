@@ -77,9 +77,16 @@ export interface AiPlanDayEntry {
   walkToNext?: { minutes: number; metres: number } | null;
 }
 
+export type AiPlanDaySource = "gemini" | "openai" | "offline";
+
 export interface AiPlanDay {
   date: string;
   entries: AiPlanDayEntry[];
+  /** Which provider actually produced this day. Set by generateAiPlan
+   *  (LLM chunks carry their provider; offline chunks carry "offline").
+   *  Never present a day labelled "offline" as an AI plan — the
+   *  frontend shows the honest offline line for those trips. */
+  source?: AiPlanDaySource;
 }
 
 export interface AiSuggestedPlace {
@@ -96,6 +103,11 @@ export interface AiPlanResponse {
   endDate: string;
   days: AiPlanDay[];
   suggestedPlaces: AiSuggestedPlace[];
+  /** Whole-plan source, honest by construction: "live" ONLY when every
+   *  day came from an LLM (Gemini/OpenAI); "offline" when any day fell
+   *  back to the offline guide. A generic offline day must never be
+   *  presented as an AI plan. */
+  source: "live" | "offline";
   /** Whole-trip budget estimate (Flights / Stay / Food / Transport /
    *  Sights / Other) that adds up to the total budget. Flights + Stay
    *  are an estimated allowance inside the total, not live prices. */
@@ -495,8 +507,10 @@ function sanitiseDay(day: AiPlanDay, prefs: TripPreferences, startHour0: number)
     cursor = t + e.durationMin + 15;
   }
   // Entries were re-timed in order; keep the day sorted by time.
+  // Spread the day (not just date/entries) so the per-day `source`
+  // label survives sanitising.
   timed.sort((a, b) => a.time.localeCompare(b.time));
-  return { date: day.date, entries: timed };
+  return { ...day, entries: timed };
 }
 
 /** Sanitise every day of a finished plan. Exported for testing. */
@@ -541,7 +555,7 @@ function buildDay(
       notes: s.notes,
       walkToNext: i < stops.length - 1 ? { minutes: 10, metres: 800 } : null,
     }));
-    return { date, entries };
+    return { date, entries, source: "offline" as const };
   }
 
   const pool = kb.stops.filter((s) => !isAvoided(s, prefs.avoid));
@@ -673,7 +687,7 @@ function buildDay(
     cursor += s.durationMin + 15; // 15 min buffer / walk between stops
     return entry;
   });
-  return { date, entries };
+  return { date, entries, source: "offline" as const };
 }
 
 /** Generate one chunk (<=4 days) with the offline generator. Throws if blank. */
@@ -835,7 +849,9 @@ function validateLlmChunk(
           };
           return entry;
         });
-      return { date: d.date, entries };
+      // Honest labelling: this day came from whichever LLM produced
+      // this chunk — the top-level source is derived from these.
+      return { date: d.date, entries, source: (provider === "Gemini" ? "gemini" : "openai") as AiPlanDaySource };
     })
     .sort((a, b) => a.date.localeCompare(b.date));
 
@@ -1176,6 +1192,10 @@ export async function generateAiPlan(req: AiPlanRequest): Promise<AiPlanResponse
     endDate: req.endDate,
     days,
     suggestedPlaces,
+    // Honest whole-plan label: "live" only when EVERY day came from an
+    // LLM; any offline day makes the whole plan "offline" so the
+    // frontend never presents a generic day as an AI plan.
+    source: days.every((d) => d.source === "gemini" || d.source === "openai") ? "live" : "offline",
     budgetEstimate,
   };
 }

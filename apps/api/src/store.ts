@@ -37,6 +37,7 @@ export const MODELS = [
   "mcpConnection",
   "mcpActivity",
   "comment",
+  "tripVote",
   "passwordResetToken",
 ] as const;
 
@@ -64,6 +65,7 @@ const RELATIONS: Record<string, Record<string, Relation>> = {
     budget: { model: "budget", foreignKey: "tripId", localKey: "id", many: false },
     expenses: { model: "budgetExpense", foreignKey: "tripId", localKey: "id", many: true },
     comments: { model: "comment", foreignKey: "tripId", localKey: "id", many: true },
+    votes: { model: "tripVote", foreignKey: "tripId", localKey: "id", many: true },
     savedPlaces: { model: "savedPlace", foreignKey: "tripId", localKey: "id", many: true },
     reminders: { model: "reminder", foreignKey: "tripId", localKey: "id", many: true },
   },
@@ -117,6 +119,9 @@ const RELATIONS: Record<string, Record<string, Relation>> = {
   comment: {
     trip: { model: "trip", foreignKey: "id", localKey: "tripId", many: false },
   },
+  tripVote: {
+    trip: { model: "trip", foreignKey: "id", localKey: "tripId", many: false },
+  },
 };
 
 // Schema defaults for fields the routes/seed omit (mirrors schema.prisma).
@@ -133,6 +138,7 @@ const DEFAULTS: Record<string, Record<string, any>> = {
   mcpConnection: { scope: "read-only", connected: true },
   travelRequest: { travellers: 1, interests: "[]" },
   comment: { authorName: "Noor" },
+  tripVote: {},
 };
 
 // Unique constraints (mirrors schema.prisma @unique / @@unique).
@@ -140,6 +146,7 @@ const DEFAULTS: Record<string, Record<string, any>> = {
 const UNIQUES: Record<string, string[][]> = {
   user: [["email"]],
   tripMember: [["tripId", "email"]],
+  tripVote: [["tripId", "name", "userId"]],
   budget: [["tripId"]],
   buddyBlock: [["blockerId", "travellerId"]],
   mcpConnection: [["provider"]],
@@ -538,7 +545,7 @@ class LocalStore {
   private cascadeDelete(model: ModelName, row: Row): void {
     if (model !== "trip") return;
     const tripId = row.id;
-    for (const m of ["itineraryEntry", "tripMember", "comment", "reminder", "budget", "budgetExpense"] as ModelName[]) {
+    for (const m of ["itineraryEntry", "tripMember", "comment", "tripVote", "reminder", "budget", "budgetExpense"] as ModelName[]) {
       this.data[m] = this.data[m].filter((r) => r.tripId !== tripId);
     }
     // Saved places are detached (tripId -> null), not deleted.

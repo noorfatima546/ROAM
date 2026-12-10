@@ -2,10 +2,11 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { getMessages, sendMessage, getConnections, getBuddies, getMe, ensureDemoSession, ApiError } from "@/lib/api";
+import { getMessages, sendMessage, getConnections, getBuddies, getMe, reportBuddy, blockBuddy, ensureDemoSession, ApiError } from "@/lib/api";
+import { FALLBACK_PHOTO } from "@/lib/data";
+import { fmtDate } from "@/lib/mappers";
 
 const STARTERS = ["Hi! I saw we're both heading to the same place — want to share a day plan?", "What pace do you like to travel at?", "Any must-dos on your list I should know about?"];
-const FALLBACK_PHOTO = "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80";
 
 type Msg = { from: string; text: string; createdAt?: string };
 type Thread = {
@@ -18,11 +19,6 @@ const SEED_THREADS: Thread[] = [
   { id: "seed-elena", name: "Elena Petrova", photo: "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=400&q=80", dest: "Rome", dates: "14–18 Mar 2027", match: 75, preview: "See you at the Pantheon?", time: "Yesterday", connected: true, messages: [{ from: "Elena Petrova", text: "We're both in Rome 14–18 Mar — fancy sharing the Pantheon morning?" }] },
 ];
 
-function fmtDate(d: string) {
-  const dt = new Date(d + "T00:00:00");
-  if (isNaN(dt.getTime())) return d;
-  return dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-}
 function fmtTime(iso?: string) {
   if (!iso) return "";
   const dt = new Date(iso);
@@ -41,6 +37,10 @@ function MessagesInner() {
   const [notice, setNotice] = useState("");
   const [reported, setReported] = useState<Record<string, boolean>>({});
   const [blocked, setBlocked] = useState<Record<string, boolean>>({});
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState("Inappropriate behaviour");
+  const [reportBusy, setReportBusy] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
 
   const active = threads.find((t) => t.id === activeId) || threads[0];
 
@@ -127,10 +127,11 @@ function MessagesInner() {
 
   const send = async (text: string) => {
     if (!text.trim() || !active) return;
+    // Nothing is shown as sent until the API confirms it.
+    if (!live) { setNotice("Sign in to send messages — nothing was sent."); return; }
     const mine: Msg = { from: "Noor", text: text.trim(), createdAt: new Date().toISOString() };
     setThreads((cur) => cur.map((t) => t.id === active.id ? { ...t, messages: [...t.messages, mine], preview: mine.text, time: "Just now" } : t));
     setDraft("");
-    if (!live) { setNotice("Message saved locally only — the API is unreachable, so it wasn't sent. Start the API to message for real."); return; }
     try {
       await sendMessage({ toId: active.id, text: mine.text });
     } catch (e) {
@@ -140,11 +141,43 @@ function MessagesInner() {
     }
   };
 
+  // Report / block go through the real API endpoints (POST /buddies/:id/report
+  // and /block) — the old version only flipped local state and claimed the
+  // API had no endpoints, which hasn't been true since Wave 1.
+  const onReport = async () => {
+    if (!live) { setNotice("Sign in to report — nothing was sent."); return; }
+    setReportBusy(true);
+    try {
+      await reportBuddy(active.id, { reason: reportReason });
+      setReported((c) => ({ ...c, [active.id]: true }));
+      setReportOpen(false);
+      setNotice(`Report sent for ${active.name} — our team will review it.`);
+    } catch (e) {
+      setNotice(e instanceof ApiError ? `Couldn't send the report: ${e.message}` : "Couldn't send the report.");
+    } finally {
+      setReportBusy(false);
+    }
+  };
+
+  const onBlock = async () => {
+    if (!live) { setNotice("Sign in to block — nothing was blocked."); return; }
+    setBlockBusy(true);
+    try {
+      await blockBuddy(active.id);
+      setBlocked((c) => ({ ...c, [active.id]: true }));
+      setNotice(`${active.name} is blocked.`);
+    } catch (e) {
+      setNotice(e instanceof ApiError ? `Couldn't block: ${e.message}` : "Couldn't block this traveller.");
+    } finally {
+      setBlockBusy(false);
+    }
+  };
+
   if (!active) return <div className="space-y-6"><h1 className="page-title">Messages</h1><p className="text-roam-muted">No conversations yet — connect with a travel buddy first.</p></div>;
 
   return (
     <div className="space-y-6">
-      <div><h1 className="page-title">Messages</h1><p className="text-roam-muted mt-1">Private messages with connected travel buddies only.{live ? "" : " (Showing saved data — start the API for live messages.)"}</p></div>
+      <div><h1 className="page-title">Messages</h1><p className="text-roam-muted mt-1">Private messages with connected travel buddies only.</p></div>
       {notice && <div className="card p-4 text-sm bg-red-50">{notice}</div>}
       <div className="grid md:grid-cols-[280px_1fr] gap-4">
         <div className="card p-3 space-y-1">
@@ -160,10 +193,21 @@ function MessagesInner() {
               <div><h2 className="card-title">{active.name}</h2><p className="text-xs text-roam-muted">{active.dest}{active.dates ? ` · ${active.dates}` : ""}{active.match ? ` · ${active.match}% match` : ""}</p></div>
             </div>
             <div className="flex gap-3 text-sm">
-              <button className="text-roam-muted underline" onClick={() => setReported((c) => ({ ...c, [active.id]: true }))} disabled={!!reported[active.id]}>{reported[active.id] ? "✓ Reported" : "Report"}</button>
-              <button className="text-roam-muted underline" onClick={() => setBlocked((c) => ({ ...c, [active.id]: true }))}>Block</button>
+              <button className="text-roam-muted underline" onClick={() => setReportOpen((v) => !v)} disabled={!!reported[active.id]}>{reported[active.id] ? "✓ Reported" : "Report"}</button>
+              <button className="text-roam-muted underline" disabled={blockBusy || !!blocked[active.id]} onClick={onBlock}>{blocked[active.id] ? "✓ Blocked" : "Block"}</button>
             </div>
           </div>
+          {reportOpen && !reported[active.id] && (
+            <div className="rounded-2xl border border-slate-200 p-4 mt-4 space-y-3">
+              <h3 className="font-semibold text-sm">Report {active.name}</h3>
+              <div><label className="label">Reason</label>
+                <select className="input" value={reportReason} onChange={(e) => setReportReason(e.target.value)}>
+                  {["Inappropriate behaviour", "Spam or scam", "Harassment", "Fake profile", "Something else"].map((r) => <option key={r} value={r}>{r}</option>)}
+                </select>
+              </div>
+              <button className="btn-primary !py-2" disabled={reportBusy || !live} onClick={onReport}>{reportBusy ? "Sending…" : "Send report"}</button>
+            </div>
+          )}
           {/* Shared-trip card */}
           <div className="bg-slate-50 rounded-2xl p-4 mt-4 flex items-center justify-between gap-3 flex-wrap">
             <div><p className="text-sm font-medium">Shared trip idea — {active.dest || "your trip"}{active.dates ? ` · ${active.dates}` : ""}</p><p className="text-xs text-roam-muted mt-0.5">{active.connected ? "You're connected — messaging is open." : "Messaging opens once you're both connected."}</p></div>
@@ -173,7 +217,7 @@ function MessagesInner() {
           {!active.messages.length && <p className="text-sm text-roam-muted mt-4">No messages yet — say hi below.</p>}
           <div className="mt-4"><p className="text-xs text-roam-muted mb-2">Starters:</p><div className="flex flex-wrap gap-2 mb-3">{STARTERS.map((s) => <button key={s} className="pill !py-2 !px-3 hover:bg-slate-200" onClick={() => setDraft(s)}>{s}</button>)}</div>
           <div className="flex gap-2"><input className="input min-w-0 flex-1" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Write a message…" onKeyDown={(e) => e.key === "Enter" && send(draft)} /><button className="btn-primary shrink-0" onClick={() => send(draft)}>Send</button></div></div>
-          <p className="text-xs text-roam-muted mt-2">Reporting and blocking are kept locally for now — the API has no report/block endpoint yet.</p>
+          <p className="text-xs text-roam-muted mt-2">Safety: ROAM never shares your exact location or contact details. Report or block anytime — reports and blocks are stored on your ROAM account.</p>
         </div>
       </div>
     </div>

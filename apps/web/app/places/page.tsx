@@ -1,14 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
 import PlaceCard from "@/components/PlaceCard";
-import { PLACES, TRIPS, coverFor, safeCover, type Place, type Trip } from "@/lib/data";
+import { safeCover, type Place, type Trip } from "@/lib/data";
+import { cap, dateForDay, mapLiveTrip } from "@/lib/mappers";
 import { getPlaces, createPlace, addPlaceToItinerary, getTrips, ensureDemoSession, ApiError } from "@/lib/api";
 
 // Live places use { id, name, city, category, address, cost, photoUrl } — no rating
 // or tags on the backend, so those fall back to "New" / the category tag.
-function cap(s?: string | null) {
-  return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
-}
 function mapLivePlace(p: any): Place {
   return {
     id: p.id, name: p.name, city: p.city, category: cap(p.category) || "Place",
@@ -16,28 +14,14 @@ function mapLivePlace(p: any): Place {
     address: p.address || undefined, cost: undefined, tags: [cap(p.category) || "Place"],
   };
 }
-function mapLiveTrip(t: any): Trip {
-  const days = Math.max(1, Math.round((new Date(t.endDate).getTime() - new Date(t.startDate).getTime()) / 86400000) + 1);
-  return {
-    id: t.id, title: t.title, city: t.city, country: t.country || "",
-    startDate: t.startDate, endDate: t.endDate, days,
-    budgetTotal: t.budgetTotalEur ?? 0, budgetSpent: 0, budgetEstimated: 0,
-    cover: safeCover(t.coverUrl, t.city),
-    travellers: (t.members || []).map((m: any) => m.name || "Noor"),
-    status: "Planning",
-  };
-}
-function dateForDay(startDate: string, day: number) {
-  const d = new Date(startDate);
-  d.setDate(d.getDate() + day - 1);
-  return d.toISOString().slice(0, 10);
-}
 
 const CATEGORIES = ["Sight", "Food", "Coffee", "Activity", "Transport", "Other"];
 
 export default function SavedPlaces() {
-  const [places, setPlaces] = useState<Place[]>(PLACES);
-  const [trips, setTrips] = useState<Trip[]>(TRIPS);
+  // Start EMPTY — never show seed places that aren't the user's. When the
+  // API is down the page shows the empty state, not saved data.
+  const [places, setPlaces] = useState<Place[]>([]);
+  const [trips, setTrips] = useState<Trip[]>([]);
   const [live, setLive] = useState(false);
   const [filter, setFilter] = useState("All");
   const [notice, setNotice] = useState("");
@@ -52,7 +36,7 @@ export default function SavedPlaces() {
         setPlaces(livePlaces.map(mapLivePlace));
         if (liveTrips?.length) setTrips(liveTrips.map(mapLiveTrip));
         setLive(true);
-      } catch { /* API down — keep seed data */ }
+      } catch { /* API down — keep the empty state, never seed places */ }
     })();
   }, []);
 
@@ -72,10 +56,7 @@ export default function SavedPlaces() {
       photoUrl: form.photoUrl.trim() || undefined,
     };
     if (!live) {
-      setPlaces([{ id: `p${Date.now()}`, name: body.name, city: body.city, category: form.category, price: body.cost || "—", rating: 0, image: body.photoUrl || coverFor(body.city), address: body.address, tags: [form.category] }, ...places]);
-      setForm({ name: "", city: "", category: "Sight", address: "", cost: "", photoUrl: "" });
-      setShowForm(false);
-      setNotice("Saved locally — start the API to save it to Saved Places.");
+      setNotice("Sign in to save places — nothing was saved.");
       return;
     }
     try {
@@ -90,11 +71,9 @@ export default function SavedPlaces() {
   }
 
   async function onAddToItinerary(place: Place, tripId: string, day: number, time: string) {
-    const trip = trips.find((t) => t.id === tripId) || trips[0];
-    if (!live) {
-      setNotice(`Added “${place.name}” to Day ${day} of ${trip.title} locally — start the API to save it.`);
-      return;
-    }
+    const trip = trips.find((t) => t.id === tripId);
+    if (!trip) throw new Error("No trip to add to — create a trip first.");
+    if (!live) throw new Error("Sign in first — the API isn't connected.");
     try {
       await addPlaceToItinerary(place.id, { tripId, date: dateForDay(trip.startDate, day), time });
       setNotice(`Added “${place.name}” to Day ${day} · ${time} of ${trip.title}.`);
@@ -106,7 +85,7 @@ export default function SavedPlaces() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div><h1 className="page-title">Saved Places</h1><p className="text-roam-muted mt-1">Every place you saved — with a photo, and one tap to add it to an itinerary.{live ? "" : " (Showing saved data — start the API for live places.)"}</p></div>
+        <div><h1 className="page-title">Saved Places</h1><p className="text-roam-muted mt-1">Every place you saved — with a photo, and one tap to add it to an itinerary.</p></div>
         <button className="btn-primary" onClick={() => setShowForm(!showForm)}>{showForm ? "Close" : "+ Add a place"}</button>
       </div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}

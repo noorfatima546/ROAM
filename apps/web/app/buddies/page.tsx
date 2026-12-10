@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { BUDDIES } from "@/lib/data";
+import { BUDDIES, FALLBACK_PHOTO } from "@/lib/data";
+import { fmtDate } from "@/lib/mappers";
 import { getBuddies, expressInterest, ensureDemoSession, ApiError } from "@/lib/api";
 
 type BuddyCard = {
@@ -9,14 +10,6 @@ type BuddyCard = {
   match: number; tags: string[]; bio: string; photo: string;
   destination: string; dates: string; startDate: string; endDate: string;
 };
-
-const FALLBACK_PHOTO = "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80";
-
-function fmtDate(d: string) {
-  const dt = new Date(d + "T00:00:00");
-  if (isNaN(dt.getTime())) return d;
-  return dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-}
 
 // Backend traveller: { id, name, age, homeCity, destination, startDate, endDate,
 // matchPercent, interests[], bio, photoUrl } — no trips/rating in the API shape.
@@ -77,8 +70,8 @@ export default function Discovery() {
 
   async function onInterested(b: BuddyCard) {
     if (interested[b.id]) return;
+    if (!live) { setNotice(`Sign in to send a connection request to ${b.name} — nothing was sent.`); return; }
     setInterested((cur) => ({ ...cur, [b.id]: true }));
-    if (!live) { setNotice(`Marked interested in ${b.name} (saved locally — start the API to send a real connection request).`); return; }
     setSending((cur) => ({ ...cur, [b.id]: true }));
     try {
       await expressInterest(b.id);
@@ -93,7 +86,7 @@ export default function Discovery() {
 
   return (
     <div className="space-y-6">
-      <div><p className="eyebrow">Travel Buddies · not a dating app</p><h1 className="page-title">Find a travel buddy</h1><p className="text-roam-muted mt-1">Solo travellers looking to share a day, a walk, or a whole trip. Nothing is sent without your approval.{live ? "" : " (Showing saved data — start the API for live travellers.)"}</p></div>
+      <div><p className="eyebrow">Travel Buddies · not a dating app</p><h1 className="page-title">Find a travel buddy</h1><p className="text-roam-muted mt-1">Solo travellers looking to share a day, a walk, or a whole trip. Nothing is sent without your approval.</p></div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
       <div className="card p-4 space-y-3">
         <div className="flex gap-2 flex-wrap">
@@ -120,7 +113,7 @@ export default function Discovery() {
               <p className="text-xs text-emerald-700 mt-1">Why this match: {b.destination}{b.dates ? ` · ${b.dates}` : ""}{b.tags.length ? ` · ${b.tags.slice(0, 2).join(", ")}` : ""}</p>
               <div className="flex flex-wrap gap-1 mt-2">{b.tags.map((t) => <span key={t} className="pill">{t}</span>)}</div>
               <div className="flex gap-2 mt-4"><Link href={`/buddies/${b.id}`} className="btn-ghost flex-1 text-center">View Profile</Link><button className={interested[b.id] ? "btn-primary flex-1" : "btn-accent flex-1"} disabled={!!sending[b.id]} onClick={() => onInterested(b)}>{interested[b.id] ? "✓ Interested" : sending[b.id] ? "Sending…" : "Interested"}</button></div>
-              {interested[b.id] && <p className="text-xs text-emerald-700 mt-2">{live ? "Connection request sent — pending their reply." : "Marked interested — nothing sent yet. They'll only see it if you send a connection request."}</p>}
+              {interested[b.id] && <p className="text-xs text-emerald-700 mt-2">Connection request sent — pending their reply.</p>}
             </div>
           </div>
         ))}

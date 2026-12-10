@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { TRIPS, ITINERARY, REMINDERS } from "@/lib/data";
-import { getCalendar, remindersIcsUrl, ensureDemoSession } from "@/lib/api";
+import { getCalendar, ensureDemoSession } from "@/lib/api";
+import { buildIcs, downloadIcs, downloadBlob, fetchLiveIcs } from "@/lib/ics";
 
 // GET /calendar?month=YYYY-MM -> { month, trips, reminders }.
 // Trip: { id, title, city, country, startDate, endDate, coverUrl, itinerary: [{ date, time, title, place, category }] }.
@@ -23,23 +23,12 @@ function shiftMonth(month: string, delta: number) {
   const d = new Date(y, m - 1 + delta, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
-function seedCalendar(): { trips: CalTrip[]; reminders: CalReminder[] } {
-  const trips: CalTrip[] = TRIPS.map((t) => ({
-    id: t.id, title: t.title, city: t.city, startDate: t.startDate, endDate: t.endDate,
-    itinerary: (ITINERARY[t.id] || []).map((e) => {
-      const d = new Date(`${t.startDate}T12:00:00`); d.setDate(d.getDate() + e.day - 1);
-      return { date: dateStr(d.getFullYear(), d.getMonth() + 1, d.getDate()), time: e.time, title: e.title, place: e.place, category: e.kind };
-    }),
-  }));
-  const reminders: CalReminder[] = REMINDERS.map((r) => ({ id: r.id, title: r.title, dueDate: r.due, status: r.group === "Done" ? "done" : "pending" }));
-  return { trips, reminders };
-}
-
 export default function CalendarPage() {
   // Default to March 2027, where the demo trips live (Rome 14–18 Mar).
   const [month, setMonth] = useState("2027-03");
-  const [trips, setTrips] = useState<CalTrip[]>(seedCalendar().trips);
-  const [reminders, setReminders] = useState<CalReminder[]>(seedCalendar().reminders);
+  // Start EMPTY — never seed trips/reminders that aren't the user's.
+  const [trips, setTrips] = useState<CalTrip[]>([]);
+  const [reminders, setReminders] = useState<CalReminder[]>([]);
   const [live, setLive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState("2027-03-15");
@@ -56,7 +45,7 @@ export default function CalendarPage() {
         })));
         setReminders((data.reminders || []).map((r: any) => ({ id: r.id, title: r.title, tripId: r.tripId, dueDate: r.dueDate, status: r.status })));
         setLive(true);
-      } catch { /* API down — keep seed data for this month */ }
+      } catch { /* API down — keep the empty state, never seed data */ }
       setLoading(false);
     })();
   }, [month]);
@@ -92,22 +81,18 @@ export default function CalendarPage() {
   async function exportIcs() {
     if (live) {
       try {
-        const res = await fetch(remindersIcsUrl(), { headers: { Authorization: `Bearer ${localStorage.getItem("roam_token") || ""}` } });
-        if (!res.ok) throw new Error(`Export failed (${res.status})`);
-        const blob = await res.blob();
-        const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "roam-reminders.ics"; a.click();
+        const blob = await fetchLiveIcs();
+        downloadBlob(blob, "roam-reminders.ics");
         return;
       } catch { /* fall through to a local export of this month's reminders */ }
     }
-    const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ROAM//Calendar//EN", ...reminders.filter((r) => r.status !== "done").map((r) => ["BEGIN:VEVENT", `UID:${r.id}@roam.app`, `DTSTART:${r.dueDate.replaceAll("-", "")}T090000Z`, `SUMMARY:${r.title}`, "END:VEVENT"].join("\r\n")), "END:VCALENDAR"].join("\r\n");
-    const blob = new Blob([lines], { type: "text/calendar" });
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "roam-reminders.ics"; a.click();
+    downloadIcs(buildIcs(reminders.filter((r) => r.status !== "done").map((r) => ({ id: r.id, title: r.title, dueDate: r.dueDate }))));
   }
 
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center flex-wrap gap-2">
-        <div><h1 className="page-title">Calendar</h1><p className="text-roam-muted mt-1">Trips, day plans and reminders — in one month view.{live ? "" : " (Showing saved data — start the API for the live calendar.)"}</p></div>
+        <div><h1 className="page-title">Calendar</h1><p className="text-roam-muted mt-1">Trips, day plans and reminders — in one month view.</p></div>
         <div className="flex items-center gap-2">
           <button className="btn-ghost !py-2" onClick={() => goMonth(-1)}>← Prev</button>
           <span className="pill !py-2 !px-3">{monthLabel(month)}</span>

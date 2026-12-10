@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getConnections, acceptConnection, declineConnection, ensureDemoSession, ApiError } from "@/lib/api";
+import { FALLBACK_PHOTO } from "@/lib/data";
+import { fmtDate } from "@/lib/mappers";
 
 // Backend connection: { id, status: "pending" | "accepted" | "declined",
 // direction: "incoming" | "outgoing", fromUserId, toTravellerId,
@@ -16,14 +18,6 @@ type Conn = {
   travellerId: string; name: string; match: number;
   dest: string; dates: string; photo: string;
 };
-
-const FALLBACK_PHOTO = "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80";
-
-function fmtDate(d: string) {
-  const dt = new Date(d + "T00:00:00");
-  if (isNaN(dt.getTime())) return d;
-  return dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-}
 
 function mapLiveConnection(c: any): Conn {
   const t = c.traveller || {};
@@ -71,7 +65,7 @@ export default function Connections() {
   const outgoing = items.filter((i) => i.direction === "outgoing");
 
   async function act(id: string, kind: "accept" | "decline") {
-    if (!live) { setNotice("The API is unreachable — accept/decline needs the live server. Start the API and try again."); return; }
+    if (!live) { setNotice("Sign in and try again — the connection wasn't changed."); return; }
     setBusy((cur) => ({ ...cur, [id]: true }));
     try {
       await (kind === "accept" ? acceptConnection(id) : declineConnection(id));
@@ -105,7 +99,7 @@ export default function Connections() {
 
   return (
     <div className="space-y-6">
-      <div><h1 className="page-title">My Connections</h1><p className="text-roam-muted mt-1">Connections are mutual — both sides have to say yes before messaging opens.{live ? "" : " (Showing saved data — start the API for live connections.)"}</p></div>
+      <div><h1 className="page-title">My Connections</h1><p className="text-roam-muted mt-1">Connections are mutual — both sides have to say yes before messaging opens.</p></div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
       {loading && <p className="text-sm text-roam-muted">Loading connections…</p>}
       <section className="space-y-3">

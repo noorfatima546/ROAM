@@ -531,3 +531,193 @@ cover, and Create Trip still had Rome defaults. Root causes:
   city Xyzqq → Marrakech switched the cover to the new city's auto photo. Cold-cache GET /trips
   (12 trips, 1 uncached lookup) took 0.62s — well under the ~3s budget; warm list 0.014s. All 7
   test trips deleted afterwards; API stopped, re-seeded to canonical state.
+
+## Rebuild — simplify to Figma (10 Dec 2026)
+
+Wave 2 of the rebuild (Wave 1: five streams, all in the working tree). Local
+work only — nothing pushed, nothing deployed, no live settings changed.
+
+### What changed
+- **Schema gap fixed:** `totalBudget Float?` added to `User` and
+  `TravelRequest` in `apps/api/prisma/schema.postgres.prisma`, mirroring
+  Stream E's `schema.prisma` additions exactly (plus the `Flights` category
+  in the `BudgetExpense` comment). Text edits only — `prisma generate`
+  cannot run in this VM. The two schemas now agree on `User.totalBudget`,
+  `TravelRequest.totalBudget`, `TripVote` and `BudgetExpense` (Flights).
+- **One copy of each helper (new `apps/web/lib/mappers.ts`):** `mapLiveTrip`
+  (was x5, incl. the inbox copy that used `coverUrl || coverFor(city)` —
+  now `safeCover` like every other page), `fmtDate` (x6), `cap` (x3),
+  `dateForDay` (x3). `FALLBACK_PHOTO` (x5, avatar fallback) is now one
+  constant in `lib/data.ts`; the inbox's `FALLBACK_IMG` was the same URL as
+  `NEUTRAL_COVER_URL` and now uses it. The Trip page's inline live-trip
+  mapping now spreads `mapLiveTrip` and only overrides budget spent/estimated.
+- **One .ics export (new `apps/web/lib/ics.ts`):** `buildIcs` /
+  `downloadIcs` / `downloadBlob` / `fetchLiveIcs` (30s timeout, bearer
+  token) shared by Calendar and Reminders. The two raw `fetch()` calls
+  without the shared timeout are gone — every frontend fetch now goes
+  through `req` or this helper.
+- **One itinerary rendering:** the Trip page "All days at a glance" view
+  reuses `DayTimeline` per day (with the same edit/delete handlers) instead
+  of its own inline list. Calendar's selected-day list is a compact summary,
+  not a timeline — left alone.
+- **No seed fallback on trip data:** Saved Places, Reminders and Calendar
+  now start empty and only show live API data (they initialised from
+  `PLACES` / `REMINDERS` / `TRIPS` / `ITINERARY`). `PlaceCard`'s modal no
+  longer falls back to seed trips — with no trips it says so and links to
+  Create trip. Deleted from `lib/data.ts`: `TRIPS`, `ROME_DAY1`,
+  `ROME_DAY2`, `ITINERARY`, `PLACES`, `REMINDERS`, `INBOX_ITEMS`. Kept:
+  `COVERS` / `NEUTRAL_COVER_URL` / `coverFor` / `safeCover` (the one cover
+  system), `BUDDIES`, `MCP_TOOLS`, `USER`. The Trip page's city-matched
+  transport/votes display content is unchanged (display-only, per brief).
+- **Dead code removed:** frontend helpers `updateTrip`,
+  `updateItineraryEntry`, `confirmInbox` (the inbox posts overrides straight
+  to `POST /inbox/:id/confirm`) and their backend routes `PUT /trips/:id`
+  and `PUT /itinerary/:id` — verified unused by the frontend and by any
+  other client (edit in the Trip page is delete + re-add). `inviteMember`,
+  `updateMemberRole`, `removeMember`, `updateTripCover` are used and kept.
+  Also removed: unused `.page-subtitle` CSS, the duplicate plain "Settings"
+  link in the Sidebar (the profile card already links to /settings).
+- **Fake "saved/sent" actions made honest:** Saved Places no longer saves
+  locally when signed out; Reminders no longer add/change/delete locally;
+  Travel Buddies interest is only marked after the API confirms it;
+  Messages no longer appends a message when offline; Inbox discard only
+  removes the card after the server confirms it; the Trip page's Add-stop
+  only reports success after the API confirms it (and restores the title on
+  failure). MCP tool runner no longer shows a fabricated sample response
+  when offline. Messages Report/Block now call the real
+  `POST /buddies/:id/report` and `/block` endpoints (the footnote claiming
+  the API had no endpoints was stale since Wave 1).
+- **Copy sweep to Figma wording:** every "(Showing saved data — start the
+  API…)" suffix removed (Places, Bookings, Reminders, Calendar, Buddies,
+  Results, Request, Connections, Messages, Settings, Integrations, buddy
+  profile). Overview subhead is now Figma's "A new perspective is just a
+  little planning away." Trip page itinerary subhead: "{city}, at your
+  pace." Create-trip review: "Suggestions only, not bookings." Budget page
+  already had Figma's "A little clarity, a lot more freedom." and the Inbox
+  already had "All the 'we should go here' moments, in one place." /
+  "Confirming saves your details only. Nothing is reserved or booked."
+  "Verified traveller" removed from buddy profiles (no verification system
+  exists); the hardcoded "Travel style" card removed (the bio + tags above
+  it already say this — the API has no travelStyle field for travellers).
+  Total-budget-including-flights+hotel wording kept over Figma's "excludes"
+  copy. Layouts unchanged — words only.
+- **Budget-estimate single-sourcing verified:** the frontend only maps the
+  backend's estimate to rows; no split is computed locally. Nothing to do.
+
+### Deliberately left alone (needs Noor's decision)
+- **Buddies / Connections / Messages seed fallbacks** (`BUDDIES`,
+  connections `SEED`, messages `SEED_THREADS`, bookings `seed-rome`):
+  still shown when the API is down. Removing them would empty Discovery,
+  Connections and Messages offline — a product call, not a cleanup.
+  The "Shared trip idea" card in Messages is data-driven (live dest/dates)
+  and stays.
+- **Calendar's selected-day list** is not a `DayTimeline` — left as is.
+
+### Verification (local, 10 Dec 2026)
+- Root `npm run build` exit 0, web 22/22 pages; API `npx tsc --noEmit`
+  clean. No stray `node dist` / `next-server` processes before or after.
+- Live local API (ONE process, PORT=4000, JSON store, demo login):
+  - **Inbox:** POST /inbox link "Roscioli Salumeria in Rome" → prefilled
+    (known place, €28, Via dei Giubbonari 21) → confirm → item `saved`,
+    Saved Place exists → add-to-itinerary on Rome Day 1 15:00 → entry
+    created (`cmxgvob4jyjdfny3e`).
+  - **Budget:** Rome GET budget total 800 / spent 312 / estimated 740;
+    estimate split 272+408+62+0+58+0 = 800. Added Flights €120 → spent
+    432, perCategory gained Flights 120. Deleted → spent 312 restored.
+  - **Create Trip AI preview (Marrakech):** POST /ai/plan → 3 days,
+    source `offline` (honest — no `GEMINI_API_KEY`/`OPENAI_API_KEY` in this
+    VM; log confirms `provider=offline (no GEMINI_API_KEY or
+    OPENAI_API_KEY)`), estimate split 199+299+70+0+8+24 = 600. Created the
+    trip from that plan: 12 itinerary entries saved, 3 suggested places
+    saved (Old town, Central food market, City museum); cover auto-resolved
+    to a Wikimedia Marrakech sunset photo.
+  - **Trip page data:** GET Rome trip → Colosseum cover (Rome's own);
+    GET itinerary Day 1 09:00 Sant'Eustachio / 10:00 Pantheon / 12:30
+    Roscioli. POST /ai/trips/:id/plan-with-ai → 200, 5-day plan, source
+    offline, 24 entries saved.
+  - **Lahore:** AI plan Day 1 09:00 Badshahi Mosque at opening, zero "Rome"
+    words; Lahore cover is the Badshahi Mosque photo. (The seeded saved
+    itinerary starts Lahore Fort 09:00 / Badshahi 11:45 — the seed's own
+    order; the AI plan puts Badshahi first.) **India:** new trip cover
+    resolves to the Taj Mahal photo.
+- **Web:** production server, `curl` 200 on /, /trips, /trips/new, /inbox,
+  /budget, /places and a real trip page. **Mobile 390px** (Playwright +
+  cached headless Chromium, real measurement): `scrollWidth` 390 on /,
+  /trips, /trips/new, /inbox, /budget, /places, /reminders, /calendar and
+  the signed-in Rome trip page — zero horizontal overflow.
+- **Cleanup:** API + web stopped, all test rows deleted (Marrakech trip +
+  12 entries + 3 places, India trip, inbox test item), re-seeded to
+  canonical state and verified: 5 trips (Rome, Lisbon, Kyoto, Lahore,
+  Porto), Rome Day 1 09:00 Sant'Eustachio / 10:00 Pantheon / 12:30
+  Roscioli, Rome budget 800/312/740, 9 places, 11 reminders, 4 inbox,
+  0 expenses, 0 comments, 0 votes.
+
+## Verification pass (10 Dec 2026) — independent check of the rebuild, before the push
+
+- **Scope:** full diff of `347f771` re-read file by file; every user-facing
+  screen in `apps/web` checked from the code; all four flows re-run live
+  against the local API (seed → one API process, port 4000; web on 3100);
+  mobile 390px + desktop 1440px in Playwright (cached Chromium); Budget
+  traced number by number; stale-after-action audit on every feature.
+- **Builds:** root `npm run build` 22/22 pages; API `npx tsc --noEmit`
+  clean; web `tsc --noEmit` clean.
+- **Flow results (45/47 automated checks pass; the 2 "fails" are wrong
+  test expectations, not app bugs — see below):**
+  - Budget: total 800 / spent 312 / estimated 740; Total − Spent =
+    Remaining 488; perCategory sums to spent; estimate split sums to
+    total; splits sum to spent; share 156; owes €28. Add Flights €120 →
+    spent 432, Flights 120, splits 304/128, owes €88 (fixed in `df14d68`;
+    before the fix splits stayed 184/128 and owes stayed €28 — the exact
+    "one thing makes sense, other change" bug Noor reported). Delete →
+    back to 312/184/128. Tiny €50 budget: estimate split still sums to 50.
+  - Inbox: paste Roscioli link → prefilled → confirm → Saved Place →
+    Add to itinerary 15:00 Day 1 → entry on the Rome itinerary.
+  - Create Trip AI (Marrakech): 3 days, source `offline` (honest — no
+    LLM key in this VM), estimate sums to 600, zero "Rome" words; created
+    trip total 600 = Budget page total 600; cover auto-resolved.
+  - Regenerate on Rome: 200, 5-day plan; Day 1 kept 09:00 Sant'Eustachio
+    / 10:00 Pantheon / 12:30 Roscioli, no duplicate stops (fixed in
+    `df14d68`; before the fix Day 1 showed each stop twice).
+  - Covers: India → Taj Mahal, Lahore → Badshahi Mosque. Lahore AI Day 1
+    first entry is Badshahi Mosque (at 10:00, not 09:00 as the rebuild
+    report claimed — corrected here).
+  - Signed out: AI plan and trips both return 401; Trip page shows
+    "Sign in to see this trip" + Sign in button (fixed in `df14d68`;
+    before it said "ROAM API is unreachable.").
+- **Fixes in local commit `df14d68`** (8 files, NOT pushed): splits
+  updated by expense add/delete (`routes/budget.ts`); "Estimated total
+  €740" card replaced by live "Planned activities" (`activitiesCostEur`,
+  €229 for Rome) and Donut legend likewise (`BudgetCharts.tsx`,
+  `budget/page.tsx`, `trips/[id]/page.tsx`) — the stored 740 was a stale
+  seed number that disagreed with the estimate split (sums to 800);
+  Trip page no longer invents Sara member / vote counts / Sara comment /
+  "Elena Petrova" connection (`trips/[id]/page.tsx`); Overview greets
+  the signed-in user by name; `USER` email corrected to
+  `noor.fatima@example.com`; Settings stale seed comment corrected.
+- **Judged leftovers:**
+  - (a) Buddies/Connections/Messages/Bookings still show seed data when
+    the API is down — NOT fixed, accepted for this push: it is demo
+    content on social pages (not trip/budget data), the rebuild's core
+    promise (no fake trip data) is kept, and removing it needs real
+    empty-state design + a decision on what a new user sees. Flagged as
+    the next cleanup, not a launch blocker.
+  - (b) Expense add/delete not updating splits — FIXED in `df14d68`,
+    no longer a leftover.
+- **Stale-after-action audit:** Inbox, Planning (add/delete entry, vote,
+  comment, invite, cover, regenerate), AI, Reminders (optimistic with
+  rollback), Calendar, Saved Places, Settings all update together or
+  roll back on failure. Only staleness found was the Budget splits
+  (fixed) and the Regenerate duplicates (fixed). One remaining nit:
+  the Budget category bar can show "Transport €47 spent of €0
+  estimated" — real spending in a category the plan priced at €0;
+  honest, but the €0 estimated looks odd.
+- **Mobile/desktop:** all 17 pages + signed-in trip page, 390px and
+  1440px, `scrollWidth` == viewport — zero horizontal overflow.
+- **Greps:** 0 `font-bold`, 0 "Showing saved data", 0 `href="#"`; only
+  TODOs are the pre-existing email-provider TODOs in `auth.ts`.
+- **Cleanup:** API + web stopped, test rows removed, re-seeded to
+  canonical state and verified: 5 trips, Rome Day 1 09:00 Sant'Eustachio
+  / 10:00 Pantheon / 12:30 Roscioli, Rome budget 800/312/740, 9 places,
+  11 reminders, 4 inbox, 0 expenses, 0 comments, 0 votes. Working tree
+  clean except untracked `PRODUCT_VISION.md` (pre-existing). Local head:
+  `df14d68` on top of `347f771`. **Nothing pushed.**

@@ -44,12 +44,12 @@ Base: `http://localhost:4000/api`. Auth: `Authorization: Bearer <token>` (JWT, f
 | POST | `/api/auth/login` | email, password |
 | GET | `/api/auth/me` | current user |
 | GET/POST | `/api/trips` | list (owned + member), create (cover auto-matched to city) |
-| GET/PUT/DELETE | `/api/trips/:id` | DELETE removes trip + itinerary/members/comments/reminders |
+| GET/DELETE | `/api/trips/:id` | DELETE removes trip + itinerary/members/comments/reminders |
 | POST | `/api/trips/:id/members` | invite (Editor/Viewer, Friend/Partner/Family/TravelBuddy) |
 | PATCH/DELETE | `/api/trips/:id/members/:memberId` | change role / remove |
 | POST | `/api/trips/:id/cover` | `{ coverKey \| coverUrl }` — cover must match the city |
 | GET/POST | `/api/trips/:id/itinerary` | day-by-day timeline entries |
-| PUT/DELETE | `/api/itinerary/:id` | edit / remove entry |
+| DELETE | `/api/itinerary/:id` | remove entry (edit = delete + re-add from the Trip page) |
 | GET/POST | `/api/places` | saved places (with photos) |
 | POST | `/api/places/:id/add-to-itinerary` | `{ tripId, date, time }` — inserts into the timeline |
 | GET/PUT | `/api/trips/:id/budget` | total / estimated / spent / per-category / splits |

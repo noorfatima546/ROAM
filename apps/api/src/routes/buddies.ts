@@ -171,25 +171,43 @@ buddiesRouter.post("/messages", async (req: AuthRequest, res) => {
   return res.status(201).json({ message });
 });
 
+function nDays(startDate: string, endDate: string) {
+  const d = Math.round((new Date(endDate).getTime() - new Date(startDate).getTime()) / 86400000) + 1;
+  return Math.max(1, isNaN(d) ? 1 : d);
+}
+
+// Total trip budget (incl. flights + hotel) is canonical; budgetPerDay is
+// derived (total ÷ days) and kept for back-compat with older requests.
+function serializeTravelRequest(t: any) {
+  const days = nDays(t.startDate, t.endDate);
+  const totalBudget = t.totalBudget ?? (t.budgetPerDay != null ? Math.round(t.budgetPerDay * days) : null);
+  const budgetPerDay = t.budgetPerDay ?? (totalBudget != null ? Math.round(totalBudget / days) : null);
+  return { ...t, interests: parseJson<string[]>(t.interests, []), totalBudget, budgetPerDay };
+}
+
 buddiesRouter.post("/travel-requests", async (req: AuthRequest, res) => {
   const parsed = z.object({
     destination: z.string().min(1),
     startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     travellers: z.number().int().min(1).default(1),
+    totalBudget: z.number().optional(),
     budgetPerDay: z.number().optional(),
     interests: z.array(z.string()).default([]),
     notes: z.string().optional(),
   }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { message: parsed.error.issues.map((i) => i.message).join(", ") } });
   const d = parsed.data;
+  const days = nDays(d.startDate, d.endDate);
+  const totalBudget = d.totalBudget ?? (d.budgetPerDay != null ? Math.round(d.budgetPerDay * days) : undefined);
+  const budgetPerDay = d.budgetPerDay ?? (totalBudget != null ? Math.round(totalBudget / days) : undefined);
   const tr = await prisma.travelRequest.create({
-    data: { destination: d.destination, startDate: d.startDate, endDate: d.endDate, travellers: d.travellers, budgetPerDay: d.budgetPerDay, interests: JSON.stringify(d.interests), notes: d.notes, userId: req.userId },
+    data: { destination: d.destination, startDate: d.startDate, endDate: d.endDate, travellers: d.travellers, totalBudget, budgetPerDay, interests: JSON.stringify(d.interests), notes: d.notes, userId: req.userId },
   });
-  return res.status(201).json({ travelRequest: { ...tr, interests: d.interests } });
+  return res.status(201).json({ travelRequest: serializeTravelRequest(tr) });
 });
 
 buddiesRouter.get("/travel-requests", async (req: AuthRequest, res) => {
   const list = await prisma.travelRequest.findMany({ where: { userId: req.userId }, orderBy: { createdAt: "desc" } });
-  return res.json({ travelRequests: list.map((t: any) => ({ ...t, interests: parseJson<string[]>(t.interests, []) })) });
+  return res.json({ travelRequests: list.map(serializeTravelRequest) });
 });

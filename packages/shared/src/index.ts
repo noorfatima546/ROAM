@@ -16,6 +16,8 @@ export interface User {
   pace?: string | null;
   interests?: string[];
   budgetPerDay?: number | null;
+  /** Default TOTAL budget for a whole trip, incl. flights + hotel. */
+  totalBudget?: number | null;
   bio?: string | null;
   avatarUrl?: string | null;
   notifications?: NotificationPreferences;
@@ -244,6 +246,8 @@ export interface TravelRequest {
   startDate: string;
   endDate: string;
   travellers: number;
+  /** TOTAL budget for the whole trip, incl. flights + hotel. */
+  totalBudget?: number | null;
   budgetPerDay?: number | null;
   interests: string[];
   notes?: string | null;

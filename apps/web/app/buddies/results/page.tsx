@@ -2,7 +2,8 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { BUDDIES } from "@/lib/data";
+import { BUDDIES, FALLBACK_PHOTO } from "@/lib/data";
+import { fmtDate } from "@/lib/mappers";
 import { getBuddies, expressInterest, ensureDemoSession, ApiError } from "@/lib/api";
 
 type ResultBuddy = {
@@ -10,14 +11,6 @@ type ResultBuddy = {
   match: number; tags: string[]; bio: string; photo: string;
   destination: string; dates: string; startDate: string; endDate: string;
 };
-
-const FALLBACK_PHOTO = "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80";
-
-function fmtDate(d: string) {
-  const dt = new Date(d + "T00:00:00");
-  if (isNaN(dt.getTime())) return d;
-  return dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-}
 
 // Backend traveller: { id, name, age, homeCity, destination, startDate, endDate,
 // matchPercent, interests[], bio, photoUrl } — no trips/rating in the API shape.
@@ -83,8 +76,8 @@ function SearchResultsInner() {
 
   async function onInterested(b: ResultBuddy) {
     if (interested[b.id]) return;
+    if (!live) { setNotice(`Sign in to send a connection request to ${b.name} — nothing was sent.`); return; }
     setInterested((cur) => ({ ...cur, [b.id]: true }));
-    if (!live) { setNotice(`Marked interested in ${b.name} locally — start the API to send a real connection request.`); return; }
     try {
       await expressInterest(b.id);
       setNotice(`Connection request sent to ${b.name} — pending until they accept.`);
@@ -98,7 +91,7 @@ function SearchResultsInner() {
 
   return (
     <div className="space-y-6">
-      <div><h1 className="page-title">Matching travellers</h1><p className="text-roam-muted mt-1">For {summary || "your search"} — ranked by compatibility.{live ? "" : " (Showing saved data — start the API for live matches.)"}</p></div>
+      <div><h1 className="page-title">Matching travellers</h1><p className="text-roam-muted mt-1">For {summary || "your search"} — ranked by compatibility.</p></div>
       {notice && <div className="card p-4 text-sm bg-emerald-50">{notice}</div>}
       <div className="flex gap-2 items-center flex-wrap">
         <label className="label !mb-0">Sort by</label>

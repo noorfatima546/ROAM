@@ -44,15 +44,6 @@ itineraryRouter.post("/trips/:id/itinerary", async (req: AuthRequest, res) => {
   return res.status(201).json({ entry });
 });
 
-itineraryRouter.put("/itinerary/:id", async (req: AuthRequest, res) => {
-  const parsed = entrySchema.partial().safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: { message: parsed.error.issues.map((i) => i.message).join(", ") } });
-  const entry = await prisma.itineraryEntry.findUnique({ where: { id: req.params.id }, include: { trip: true } });
-  if (!entry || entry.trip.ownerId !== req.userId) return res.status(404).json({ error: { message: "Itinerary entry not found" } });
-  const updated = await prisma.itineraryEntry.update({ where: { id: entry.id }, data: parsed.data });
-  return res.json({ entry: updated });
-});
-
 itineraryRouter.delete("/itinerary/:id", async (req: AuthRequest, res) => {
   const entry = await prisma.itineraryEntry.findUnique({ where: { id: req.params.id }, include: { trip: true } });
   if (!entry || entry.trip.ownerId !== req.userId) return res.status(404).json({ error: { message: "Itinerary entry not found" } });

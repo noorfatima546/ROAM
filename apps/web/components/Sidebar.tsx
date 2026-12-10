@@ -100,7 +100,6 @@ export default function Sidebar() {
   );
   const profileBlock = (onNavigate?: () => void) => (
     <>
-      <Link href="/settings" onClick={onNavigate} className="block px-3 py-2 rounded-xl text-sm text-roam-muted hover:bg-slate-50">Settings</Link>
       {authed ? (
         <>
           <Link href="/settings" onClick={onNavigate} className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-slate-50">

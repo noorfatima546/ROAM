@@ -1,7 +1,7 @@
 // Fetch client for the ROAM API (apps/api, http://localhost:4000/api).
 // Every helper unwraps the backend's { trips } / { trip } / { entries } …
 // response envelopes and returns plain data. When the API is down it throws
-// ApiError; pages catch it and fall back to lib/data.ts seed data.
+// ApiError; pages show an empty / sign-in state — never seed data.
 const BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api").replace(/\/$/, "");
 
 export class ApiError extends Error {
@@ -18,6 +18,12 @@ export function setToken(t: string | null) {
   if (typeof window === "undefined") return;
   try { if (t) localStorage.setItem("roam_token", t); else localStorage.removeItem("roam_token"); } catch { /* ignore */ }
   try { window.dispatchEvent(new Event("roam:auth-changed")); } catch { /* ignore */ }
+}
+
+// True when a token is stored — lets pages branch on signed-in state
+// without calling ensureDemoSession (which must never auto-sign-in in prod).
+export function isSignedIn(): boolean {
+  return token() !== null;
 }
 
 // Sign out: clears the stored token (the server-side JWT itself stays
@@ -38,14 +44,30 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json", ...(init.headers as Record<string, string>) };
   const t = token();
   if (t) headers.Authorization = `Bearer ${t}`;
+  // AI generation is slow (Render free tier takes ~50s to wake), so /ai/*
+  // calls get a longer timeout than normal calls.
+  const timeoutMs = path.startsWith("/ai/") ? 90_000 : 30_000;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let res: Response;
   try {
-    res = await fetch(`${BASE}${path}`, { ...init, headers });
-  } catch {
-    throw new ApiError("ROAM API is unreachable — showing saved data. Check your connection and try again.");
+    res = await fetch(`${BASE}${path}`, { ...init, headers, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new ApiError("The ROAM service is taking too long to respond — it may be waking up. Try again in a moment.", 408);
+    }
+    throw new ApiError("Couldn't reach the ROAM service. Check your connection and try again.", 0);
+  } finally {
+    clearTimeout(timeout);
   }
   if (!res.ok) {
     const text = await res.text().catch(() => "");
+    if (res.status === 401) {
+      // Signed out (or token expired) — never report this as "unreachable".
+      let message = "You're signed out — sign in to continue.";
+      try { const j = JSON.parse(text); if (j?.error?.message && typeof j.error.message === "string" && !/^\s*\{/.test(j.error.message)) message = j.error.message; } catch { /* keep default */ }
+      throw new ApiError(message, 401);
+    }
     let message = text || `Request failed (${res.status})`;
     try { const j = JSON.parse(text); if (j?.error?.message) message = j.error.message; } catch { /* keep text */ }
     throw new ApiError(message, res.status);
@@ -109,7 +131,6 @@ export const updateNotifications = (body: any) =>
 export const getTrips = () => api.get<{ trips: any[] }>("/trips").then((r) => r.trips);
 export const getTrip = (id: string) => api.get<{ trip: any }>(`/trips/${id}`).then((r) => r.trip);
 export const createTrip = (body: any) => api.post<{ trip: any }>("/trips", body).then((r) => r.trip);
-export const updateTrip = (id: string, body: any) => api.put<{ trip: any }>(`/trips/${id}`, body).then((r) => r.trip);
 export const deleteTrip = (id: string) => api.del(`/trips/${id}`);
 export const inviteMember = (tripId: string, body: any) => api.post(`/trips/${tripId}/members`, body);
 export const updateMemberRole = (tripId: string, memberId: string, body: any) => api.patch(`/trips/${tripId}/members/${memberId}`, body);
@@ -119,7 +140,6 @@ export const updateTripCover = (tripId: string, body: any) => api.post(`/trips/$
 // --- Itinerary (backend returns { entries } / { entry }) ---
 export const getItinerary = (tripId: string) => api.get<{ entries: any[] }>(`/trips/${tripId}/itinerary`).then((r) => r.entries);
 export const addItinerary = (tripId: string, body: any) => api.post<{ entry: any }>(`/trips/${tripId}/itinerary`, body).then((r) => r.entry);
-export const updateItineraryEntry = (entryId: string, body: any) => api.put<{ entry: any }>(`/itinerary/${entryId}`, body).then((r) => r.entry);
 export const deleteItineraryEntry = (entryId: string) => api.del(`/itinerary/${entryId}`);
 
 // --- Saved Places (backend returns { places } / { place }; add-to-itinerary is POST /places/:id/add-to-itinerary) ---
@@ -135,7 +155,7 @@ export const addPlaceToItinerary = (placeId: string, body: { tripId: string; dat
 // estimate is the whole-trip split (Flights / Stay / Food / Transport / Sights / Other) that adds up to the total budget.
 export const getBudget = (tripId: string) =>
   api.get<{ budget: any; expenses: any[]; estimate?: any }>(`/trips/${tripId}/budget`).then((r) => ({ budget: r.budget, expenses: r.expenses || [], estimate: r.estimate || null }));
-export const addExpense = (tripId: string, body: { label: string; amount: number; category: "Stay" | "Food" | "Transport" | "Sights" | "Other"; payer: string; date?: string; note?: string }) =>
+export const addExpense = (tripId: string, body: { label: string; amount: number; category: "Flights" | "Stay" | "Food" | "Transport" | "Sights" | "Other"; payer: string; date?: string; note?: string }) =>
   api.post<{ expense: any; budget: any }>(`/trips/${tripId}/budget/expenses`, body);
 export const deleteExpense = (tripId: string, expenseId: string) =>
   api.del<{ budget: any }>(`/trips/${tripId}/budget/expenses/${expenseId}`).then((r) => r.budget);
@@ -143,7 +163,9 @@ export const deleteExpense = (tripId: string, expenseId: string) =>
 // --- Travel Inbox (backend returns { items } / { item, place? }) ---
 export const getInbox = (status?: string) => api.get<{ items: any[] }>(status ? `/inbox?status=${status}` : "/inbox").then((r) => r.items);
 export const addInbox = (body: any) => api.post<any>("/inbox", body);
-export const confirmInbox = (id: string) => api.post<any>(`/inbox/${id}/confirm`, {});
+// Confirm posts field overrides straight to POST /inbox/:id/confirm —
+// there is no separate confirmInbox() helper (it took no body, so the
+// overrides could never travel through it).
 export const deleteInbox = (id: string) => api.del(`/inbox/${id}`);
 
 // --- Reminders (backend returns { reminders } / { reminder }) ---

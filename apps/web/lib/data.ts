@@ -27,6 +27,19 @@ export const COVERS: Record<string, string> = {
   Berlin: "https://commons.wikimedia.org/wiki/Special:FilePath/Brandenburg%20Gate%20Berlin.jpg?width=1600", // Brandenburg Gate at night (Wikimedia, verified 200 + visually confirmed 9 Dec 2026).
   Brazil: "https://commons.wikimedia.org/wiki/Special:FilePath/Largo%20do%20Pelourinho%20Salvador%202019-9754%20(cropped).jpg?width=1600", // Pelourinho, Salvador — Noor's "brazil" trip is actually Salvador, Bahia (Wikimedia, verified 200 + visually confirmed 9 Dec 2026).
   Salvador: "https://commons.wikimedia.org/wiki/Special:FilePath/Largo%20do%20Pelourinho%20Salvador%202019-9754%20(cropped).jpg?width=1600", // Same photo as Brazil.
+  // India — Taj Mahal, Agra (Wikimedia, verified 200 on 9 Dec 2026). Noor's
+  // "india trip" had no photo because India had no entry here.
+  India: "https://commons.wikimedia.org/wiki/Special:FilePath/Taj%20Mahal%2C%20Agra%2C%20India.jpg?width=1600",
+  Agra: "https://commons.wikimedia.org/wiki/Special:FilePath/Taj%20Mahal%2C%20Agra%2C%20India.jpg?width=1600", // Same photo — the Taj Mahal is in Agra.
+  // Delhi — India Gate, New Delhi (Wikimedia, verified 200 on 9 Dec 2026).
+  // Delhi does NOT use the Taj Mahal photo — the Taj Mahal is in Agra.
+  Delhi: "https://commons.wikimedia.org/wiki/Special:FilePath/India%20Gate%20in%20New%20Delhi%2003-2016.jpg?width=1600",
+  // Jaipur — Hawa Mahal east facade, July 2022 (Wikimedia, verified 200 on 9 Dec 2026).
+  Jaipur: "https://commons.wikimedia.org/wiki/Special:FilePath/East%20facade%20Hawa%20Mahal%20Jaipur%20from%20ground%20level%20(July%202022)%20-%20img%2001.jpg?width=1600",
+  // Mumbai — Gateway of India (Wikimedia, verified 200 on 9 Dec 2026).
+  // Noor's "bombay trip" had no photo because Mumbai had no entry here.
+  Mumbai: "https://commons.wikimedia.org/wiki/Special:FilePath/Gateway%20of%20India%2C%20Mumbai.jpg?width=1600",
+  Bombay: "https://commons.wikimedia.org/wiki/Special:FilePath/Gateway%20of%20India%2C%20Mumbai.jpg?width=1600", // Same photo — Bombay is the old name for Mumbai.
 };
 // Neutral placeholder for cities ROAM has no photo of — a generic travel
 // flat-lay, never another city's photo.
@@ -55,6 +68,16 @@ const COVER_OWNER: Record<string, string> = {
   [COVERS.Uganda]: "uganda",
   [COVERS.Berlin]: "berlin",
   [COVERS.Brazil]: "brazil",
+  // India/Agra share one URL (Taj Mahal) and Mumbai/Bombay share one
+  // (Gateway of India) — the later entry wins the owner slot, which is
+  // fine: safeCover falls back to the trip's own city cover, which is
+  // the same photo either way.
+  [COVERS.India]: "india",
+  [COVERS.Agra]: "agra",
+  [COVERS.Delhi]: "delhi",
+  [COVERS.Jaipur]: "jaipur",
+  [COVERS.Mumbai]: "mumbai",
+  [COVERS.Bombay]: "bombay",
 };
 // A live trip's stored coverUrl can be stale or wrong (e.g. a Lahore trip
 // saved with the old dead Unsplash URL, or a Rome Colosseum cover saved

@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
 import { authMiddleware, AuthRequest } from "../auth";
-import { coverCityForUrl, getCoverForCity } from "../covers";
+import { coverCityForUrl } from "../covers";
+import { resolveCoverForCity } from "../coverLookup";
 import { prisma, parseJson } from "../db";
 
 export const tripsRouter = Router();
@@ -19,23 +20,31 @@ const createTripSchema = z.object({
   coverUrl: z.string().optional(),
 });
 
-function serializeTrip(t: any) {
+async function serializeTrip(t: any) {
   // Effective cover: a trip saved before its city had a real cover (e.g.
   // Munich, Berlin, Uganda — all stored as "neutral") must show the
   // city's real photo once one exists, without a migration and without
   // rewriting the stored row. A custom/uploaded cover is never replaced.
   // A stored cover that belongs to another city is also wrong — use the
   // trip's own city cover instead.
+  // For a city with no hardcoded cover, resolveCoverForCity finds a real
+  // photo of that city on Wikimedia Commons automatically (cached in
+  // memory after the first hit, ~2.5s cap per lookup, parallel across
+  // a list — a trips list never blocks more than ~3s on covers).
+  // A city Commons has no photo of stays neutral: no photo is better
+  // than a wrong photo.
   const storedKey = t.coverKey as string | undefined;
   const storedUrl = t.coverUrl as string | null | undefined;
   const cityName = (t.city ?? t.destination ?? "").trim().toLowerCase();
-  const cityCover = getCoverForCity(t.city ?? t.destination ?? "");
   const storedOwner = coverCityForUrl(storedUrl);
   const storedIsOwnCity =
     storedKey && storedKey !== "neutral" && storedUrl && (!storedOwner || storedOwner === cityName);
+  const cityCover = storedIsOwnCity
+    ? null
+    : await resolveCoverForCity(t.city ?? t.destination ?? "");
   const effective = storedIsOwnCity
     ? { coverKey: storedKey, coverUrl: storedUrl }
-    : cityCover.coverKey !== "neutral"
+    : cityCover && cityCover.coverKey !== "neutral"
       ? { coverKey: cityCover.coverKey, coverUrl: cityCover.coverUrl }
       : { coverKey: "neutral", coverUrl: null };
   return {
@@ -59,13 +68,30 @@ function serializeTrip(t: any) {
   };
 }
 
+// Persist a resolved cover onto the stored row so the next read is a
+// plain DB hit instead of another lookup. Fire-and-forget: never blocks
+// the response, never fails the request. Only runs when the stored cover
+// was neutral/missing — a custom/uploaded cover is never overwritten,
+// and a stored cover that already belongs to the city is left alone.
+function persistResolvedCover(trip: any, effective: { coverKey: string; coverUrl: string | null }) {
+  const storedKey = trip.coverKey as string | undefined;
+  if (storedKey && storedKey !== "neutral" && trip.coverUrl) return;
+  if (!effective.coverUrl || effective.coverKey === "neutral") return;
+  prisma.trip.update({
+    where: { id: trip.id },
+    data: { coverKey: effective.coverKey, coverUrl: effective.coverUrl },
+  }).catch(() => {});
+}
+
 tripsRouter.get("/", async (req: AuthRequest, res) => {
   const trips = await prisma.trip.findMany({
     where: { OR: [{ ownerId: req.userId }, { members: { some: { userId: req.userId } } }] },
     include: { members: true, itinerary: { orderBy: [{ date: "asc" }, { time: "asc" }] } },
     orderBy: { startDate: "asc" },
   });
-  return res.json({ trips: trips.map(serializeTrip) });
+  const serialized = await Promise.all(trips.map(serializeTrip));
+  serialized.forEach((s, i) => persistResolvedCover(trips[i], s));
+  return res.json({ trips: serialized });
 });
 
 tripsRouter.post("/", async (req: AuthRequest, res) => {
@@ -74,9 +100,10 @@ tripsRouter.post("/", async (req: AuthRequest, res) => {
   const d = parsed.data;
   const city = d.city ?? d.destination;
   // Cover MUST match the destination city — never another city's photo.
+  // Unknown cities get a real photo found automatically on Commons.
   const cover = d.coverUrl
     ? { coverKey: d.coverKey ?? "custom", coverUrl: d.coverUrl, label: "Custom cover" }
-    : getCoverForCity(city);
+    : await resolveCoverForCity(city);
   const trip = await prisma.trip.create({
     data: {
       title: d.title, destination: d.destination, city, country: d.country,
@@ -87,7 +114,7 @@ tripsRouter.post("/", async (req: AuthRequest, res) => {
     },
     include: { members: true, itinerary: true },
   });
-  return res.status(201).json({ trip: serializeTrip(trip) });
+  return res.status(201).json({ trip: await serializeTrip(trip) });
 });
 
 tripsRouter.get("/:id", async (req: AuthRequest, res) => {
@@ -96,7 +123,8 @@ tripsRouter.get("/:id", async (req: AuthRequest, res) => {
     include: { members: true, itinerary: { orderBy: [{ date: "asc" }, { time: "asc" }] }, budget: true, comments: { orderBy: { createdAt: "asc" } } },
   });
   if (!trip) return res.status(404).json({ error: { message: "Trip not found" } });
-  const t: any = serializeTrip(trip);
+  const t: any = await serializeTrip(trip);
+  persistResolvedCover(trip, t);
   if ((trip as any).budget) {
     const b: any = (trip as any).budget;
     t.budget = { id: b.id, tripId: b.tripId, total: b.total, estimated: b.estimated, spent: b.spent, perCategory: parseJson(b.perCategory, {}), splits: parseJson(b.splits, []) };
@@ -114,12 +142,12 @@ tripsRouter.put("/:id", async (req: AuthRequest, res) => {
   // If the city changed, the cover must change with it.
   const update: any = { ...d };
   if (d.city || d.destination) {
-    const cover = getCoverForCity(d.city ?? d.destination ?? existing.city);
+    const cover = await resolveCoverForCity(d.city ?? d.destination ?? existing.city);
     update.coverKey = cover.coverKey;
     update.coverUrl = cover.coverUrl;
   }
   const trip = await prisma.trip.update({ where: { id: req.params.id }, data: update, include: { members: true, itinerary: true } });
-  return res.json({ trip: serializeTrip(trip) });
+  return res.json({ trip: await serializeTrip(trip) });
 });
 
 tripsRouter.delete("/:id", async (req: AuthRequest, res) => {
@@ -182,10 +210,11 @@ tripsRouter.post("/:id/cover", async (req: AuthRequest, res) => {
     cover = { coverKey: parsed.data.coverKey ?? "custom", coverUrl: parsed.data.coverUrl };
   } else if (parsed.data.coverKey) {
     // coverKey may be a city name ("Lahore") or a known cover key.
-    cover = getCoverForCity(parsed.data.coverKey);
+    // Unknown cities get a real photo found automatically on Commons.
+    cover = await resolveCoverForCity(parsed.data.coverKey);
   } else {
     return res.status(400).json({ error: { message: "Provide coverKey or coverUrl" } });
   }
   const updated = await prisma.trip.update({ where: { id: trip.id }, data: { coverKey: cover.coverKey, coverUrl: cover.coverUrl } });
-  return res.json({ trip: serializeTrip({ ...updated, members: [], itinerary: [] }) });
+  return res.json({ trip: await serializeTrip({ ...updated, members: [], itinerary: [] }) });
 });

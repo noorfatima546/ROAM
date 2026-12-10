@@ -488,3 +488,46 @@ cover, and Create Trip still had Rome defaults. Root causes:
   live site. The managed /opt/meta-chromium build cannot start in this VM
   (requires a host-provisioned WebGL domain policy file); verification used
   a Playwright-downloaded Chromium instead.
+
+## 9 Dec 2026 — India covers + automatic cover lookup (Noor: "AI should find and upload automatically")
+- **Problem:** Noor's "india trip" and "bombay trip" showed no photo. Root cause: neither
+  `apps/api/src/covers.ts` nor `apps/web/lib/data.ts` had an India/Mumbai entry, so both
+  fell back to neutral (no photo). Same gap for Delhi/Jaipur and every other city not
+  hardcoded — each new city needed a hand-added URL.
+- **Hardcoded covers added (both maps, all Wikimedia Commons, verified HTTP 200 on 9 Dec 2026):**
+  - India + Agra (alias): Taj Mahal — `.../Special:FilePath/Taj%20Mahal%2C%20Agra%2C%20India.jpg?width=1600`, key `india-taj-mahal`.
+  - Delhi: India Gate — `.../Special:FilePath/India%20Gate%20in%20New%20Delhi%2003-2016.jpg?width=1600`, key `delhi-india-gate`. Delhi does NOT use the Taj Mahal (it is in Agra, not Delhi).
+  - Jaipur: Hawa Mahal east facade — `.../Special:FilePath/East%20facade%20Hawa%20Mahal%20Jaipur%20from%20ground%20level%20(July%202022)%20-%20img%2001.jpg?width=1600`, key `jaipur-hawa-mahal`.
+  - Mumbai + Bombay (alias): Gateway of India — `.../Special:FilePath/Gateway%20of%20India%2C%20Mumbai.jpg?width=1600`, key `mumbai-gateway-of-india`.
+  - Frontend `COVER_OWNER`/`safeCover` updated so the new URLs are recognised as belonging to their cities (shared-URL aliases fall back to the trip's own city cover, which is the same photo).
+- **Automatic lookup (new `apps/api/src/coverLookup.ts`, no new deps, no API key):** for a city with no
+  hardcoded cover, the backend searches Wikimedia Commons File namespace (`<city> filetype:bitmap`,
+  2.5s timeout, `User-Agent: ROAM/1.0`), scores results — title MUST mention the city, titles with
+  map/flag/logo/portrait/cemetery/diagram etc. are rejected, scene words (night/sunset/skyline/medina/
+  square/palace…) and landscape/large photos score higher — and uses the best photo's 1600px thumbnail
+  as `auto-<city>`. Resolved covers are remembered in memory (`registerAutoCover` in covers.ts) and
+  persisted onto the trip row, so a city is looked up once. A city Commons has no photo of (or a
+  nonsense string) stays neutral — never another city's photo, never a generic photo. Failed lookups
+  are cached negatively for 1h. Honest limits: the lookup trusts file titles, not pixels — a
+  mislabelled Commons file could slip through, and for an obscure city the best available photo may be
+  a detail shot rather than a skyline; it is always a photo *of that city*, and the user can change
+  the cover afterwards.
+- **Wiring (`apps/api/src/routes/trips.ts`):** `serializeTrip` is now async and uses
+  `resolveCoverForCity` (hardcoded → remembered auto → live lookup) whenever the stored cover is not
+  the trip's own; create/update/cover endpoints resolve the same way. `persistResolvedCover`
+  fire-and-forget writes a resolved cover onto a neutral-stored row on read, so existing trips get
+  their photo on next read with no migration. A custom/uploaded cover is never replaced, and a stored
+  cover belonging to another city is still rejected. No frontend lookup endpoint was needed: the API
+  trip object already carries the resolved `coverUrl`, and `safeCover` passes unknown (auto) URLs
+  through — verified by the frontend bundle containing the new URLs.
+- **Verification (local, 9 Dec 2026):** root `npm run build` exit 0, web 22/22 pages, API `tsc` clean.
+  Live local API (JSON store, demo login): create India → `india-taj-mahal` (Taj Mahal, 200);
+  Bombay → `mumbai-gateway-of-india` (200); Delhi → `delhi-india-gate` (200); Jaipur →
+  `jaipur-hawa-mahal` (200); Marrakech (no hardcoded cover) → `auto-marrakech`, Marrakech sunset
+  photo found automatically in 1.3s (200); Fez → `auto-fez`, Bou Jeloud Mosque photo (200);
+  Xyzqq (nonsense) → neutral, no URL. Existing neutral-stored Marrakech trip: flipped its row to
+  neutral in dev.db.json, restarted API, GET returned `auto-marrakech` and the row was persisted
+  with the resolved cover. Custom cover set via POST /:id/cover survived a GET unchanged; PUT
+  city Xyzqq → Marrakech switched the cover to the new city's auto photo. Cold-cache GET /trips
+  (12 trips, 1 uncached lookup) took 0.62s — well under the ~3s budget; warm list 0.014s. All 7
+  test trips deleted afterwards; API stopped, re-seeded to canonical state.

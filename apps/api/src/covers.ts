@@ -101,6 +101,53 @@ const COVERS: Record<string, Cover> = {
       "https://commons.wikimedia.org/wiki/Special:FilePath/Largo%20do%20Pelourinho%20Salvador%202019-9754%20(cropped).jpg?width=1600",
     label: "Pelourinho, Salvador, Brazil",
   },
+  // India — Taj Mahal, Agra. Verified HTTP 200 on 9 Dec 2026.
+  // Noor's "india trip" had no photo because India had no entry here.
+  // "agra" is an alias — the Taj Mahal is in Agra, so it is the
+  // correct photo for both. Delhi does NOT use this photo (the Taj
+  // Mahal is not in Delhi) — it has its own India Gate entry below.
+  india: {
+    coverKey: "india-taj-mahal",
+    coverUrl:
+      "https://commons.wikimedia.org/wiki/Special:FilePath/Taj%20Mahal%2C%20Agra%2C%20India.jpg?width=1600",
+    label: "Taj Mahal, Agra, India",
+  },
+  agra: {
+    coverKey: "india-taj-mahal",
+    coverUrl:
+      "https://commons.wikimedia.org/wiki/Special:FilePath/Taj%20Mahal%2C%20Agra%2C%20India.jpg?width=1600",
+    label: "Taj Mahal, Agra, India",
+  },
+  // Delhi — India Gate, New Delhi. Verified HTTP 200 on 9 Dec 2026.
+  delhi: {
+    coverKey: "delhi-india-gate",
+    coverUrl:
+      "https://commons.wikimedia.org/wiki/Special:FilePath/India%20Gate%20in%20New%20Delhi%2003-2016.jpg?width=1600",
+    label: "India Gate, New Delhi",
+  },
+  // Jaipur — Hawa Mahal (Palace of the Winds), east facade, July 2022.
+  // Verified HTTP 200 on 9 Dec 2026.
+  jaipur: {
+    coverKey: "jaipur-hawa-mahal",
+    coverUrl:
+      "https://commons.wikimedia.org/wiki/Special:FilePath/East%20facade%20Hawa%20Mahal%20Jaipur%20from%20ground%20level%20(July%202022)%20-%20img%2001.jpg?width=1600",
+    label: "Hawa Mahal, Jaipur",
+  },
+  // Mumbai — Gateway of India. Verified HTTP 200 on 9 Dec 2026.
+  // Noor's "bombay trip" had no photo because Mumbai had no entry
+  // here. "bombay" is an alias — same city, same photo.
+  mumbai: {
+    coverKey: "mumbai-gateway-of-india",
+    coverUrl:
+      "https://commons.wikimedia.org/wiki/Special:FilePath/Gateway%20of%20India%2C%20Mumbai.jpg?width=1600",
+    label: "Gateway of India, Mumbai",
+  },
+  bombay: {
+    coverKey: "mumbai-gateway-of-india",
+    coverUrl:
+      "https://commons.wikimedia.org/wiki/Special:FilePath/Gateway%20of%20India%2C%20Mumbai.jpg?width=1600",
+    label: "Gateway of India, Mumbai",
+  },
 };
 
 export const NEUTRAL_COVER: Cover = {
@@ -116,6 +163,17 @@ export function normalizeCity(city: string): string {
 /** Return the cover for a city. Unknown cities get the neutral fallback — never another city's photo. */
 export function getCoverForCity(city: string): Cover {
   return COVERS[normalizeCity(city)] ?? NEUTRAL_COVER;
+}
+
+/** Remember a cover found automatically for a city (see coverLookup.ts),
+ *  so later reads are synchronous and the city is not re-looked-up.
+ *  An auto cover is indistinguishable from a hardcoded one once stored —
+ *  it was chosen by the lookup's title/scoring rules to depict the city.
+ *  COVER_OWNER below is built at module load, so auto covers are not in
+ *  it — that is fine: an unknown URL is treated as the trip's own
+ *  (custom) cover by serializeTrip, never as another city's. */
+export function registerAutoCover(city: string, cover: Cover): void {
+  COVERS[normalizeCity(city)] = cover;
 }
 
 export function knownCoverCities(): string[] {

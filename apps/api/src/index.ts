@@ -7,6 +7,7 @@ import { bookingsRouter } from "./routes/bookings";
 import { buddiesRouter } from "./routes/buddies";
 import { budgetRouter } from "./routes/budget";
 import { calendarRouter } from "./routes/calendar";
+import { discoverRouter } from "./routes/discover";
 import { inboxRouter } from "./routes/inbox";
 import { itineraryRouter } from "./routes/itinerary";
 import { mcpRouter } from "./routes/mcp";
@@ -51,6 +52,7 @@ app.get("/api/health", healthPayload);
 app.get("/health", healthPayload); // Render health-check path
 
 app.use("/api/auth", authRouter);
+app.use("/api/discover", discoverRouter); // POST /api/discover — no auth, discovery is the front door
 app.use("/api/trips", tripsRouter);
 app.use("/api", itineraryRouter); // /api/trips/:id/itinerary, /api/itinerary/:id
 app.use("/api/places", placesRouter);

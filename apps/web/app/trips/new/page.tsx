@@ -1,7 +1,7 @@
 "use client";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { generateAiPlan, createTrip, addItinerary, createPlace, ensureDemoSession, isSignedIn, ApiError } from "@/lib/api";
 import { coverFor } from "@/lib/data";
 
@@ -9,19 +9,40 @@ const INTERESTS = ["Food", "History", "Museums", "Nature", "Nightlife", "Shoppin
 
 type PageError = { heading: string; message: string; login?: boolean; tripId?: string };
 
-export default function CreateTrip() {
+// Prefill from Discover: /trips/new?city=Prague&budget=340&start=2027-03-14
+// &end=2027-03-17&travellers=1&pace=Balanced&interests=Food,History —
+// nothing is created here, the user still reviews and confirms.
+function CreateTripInner() {
   const router = useRouter();
+  const params = useSearchParams();
+  const paramDate = (key: string, fallback: string) => {
+    const v = params.get(key) || "";
+    return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : fallback;
+  };
+  const paramInterests = (): string[] => {
+    const picked = (params.get("interests") || "").split(",").map((s) => s.trim()).filter((s) => INTERESTS.includes(s));
+    return picked.length > 0 ? picked : ["Food", "History"];
+  };
   const [step, setStep] = useState(1);
-  const [city, setCity] = useState("Rome");
-  const [start, setStart] = useState("2027-03-14");
-  const [end, setEnd] = useState("2027-03-18");
-  const [travellers, setTravellers] = useState("2");
-  const [pace, setPace] = useState("Relaxed");
-  const [interests, setInterests] = useState<string[]>(["Food", "History"]);
+  const [city, setCity] = useState(params.get("city")?.trim() || "Rome");
+  const [start, setStart] = useState(paramDate("start", "2027-03-14"));
+  const [end, setEnd] = useState(paramDate("end", "2027-03-18"));
+  const [travellers, setTravellers] = useState(() => {
+    const n = Number(params.get("travellers"));
+    return Number.isInteger(n) && n >= 1 && n <= 12 ? String(n) : "2";
+  });
+  const [pace, setPace] = useState(() => {
+    const p = params.get("pace") || "";
+    return ["Relaxed", "Balanced", "Packed"].includes(p) ? p : "Relaxed";
+  });
+  const [interests, setInterests] = useState<string[]>(paramInterests);
   // TOTAL trip budget — the whole trip, including flights + hotel. This is
   // the number Noor enters (9 Dec 2026); per-day is only ever derived
   // from it (total ÷ days) and shown, never entered on its own.
-  const [budgetTotal, setBudgetTotal] = useState("400");
+  const [budgetTotal, setBudgetTotal] = useState(() => {
+    const n = Number(params.get("budget"));
+    return Number.isFinite(n) && n > 0 ? String(Math.round(n)) : "400";
+  });
   const [style, setStyle] = useState("Relaxed");
   const [mornings, setMornings] = useState("Slow — after 9am");
   const [food, setFood] = useState("Local restaurants & markets");
@@ -257,5 +278,15 @@ export default function CreateTrip() {
         </div>
       )}
     </div>
+  );
+}
+
+// useSearchParams needs a Suspense boundary (same pattern as
+// buddies/results and messages).
+export default function CreateTrip() {
+  return (
+    <Suspense fallback={<div className="space-y-6 max-w-3xl"><h1 className="page-title">Plan with ROAM AI</h1><p className="text-roam-muted">Loading…</p></div>}>
+      <CreateTripInner />
+    </Suspense>
   );
 }

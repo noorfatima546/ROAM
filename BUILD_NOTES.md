@@ -652,6 +652,125 @@ work only — nothing pushed, nothing deployed, no live settings changed.
   Roscioli, Rome budget 800/312/740, 9 places, 11 reminders, 4 inbox,
   0 expenses, 0 comments, 0 votes.
 
+## Discover — budget-based destination discovery (10 Dec 2026)
+
+Noor: "you do it" — the biggest missing Phase 1 piece (PRODUCT_VISION.md
+pillar 1). Local only — nothing pushed, nothing deployed, no live
+settings changed.
+
+- **Backend `POST /api/discover` (no auth — discovery is the front
+  door):** new `apps/api/src/routes/discover.ts` + `apps/api/src/ai/discoverKb.ts`,
+  registered in `index.ts`. Input: departure (default Germany),
+  totalBudget, days (1–14), optional startDate, travellers, interests,
+  atmosphere, pace, transport, weather. Provider order Gemini → OpenAI
+  → offline KB (same as AI planning); the LLM must return ≥3 valid
+  suggestions or the next provider takes over. `source` is honest:
+  `"gemini" | "openai" | "offline"`. Costs are always recomputed
+  server-side from per-person parts — transport + stay×days +
+  dailySpend×days, × travellers — so the card's numbers add up.
+  Covers via `resolveCoverForCity` (hardcoded first, then live Commons
+  lookup); null when nothing found — never another city's photo.
+  Offline KB: 10 destinations from Germany (Prague, Budapest, Krakow,
+  Lisbon, Porto, Barcelona, Amsterdam, Vienna, Ljubljana, Athens) with
+  honest rounded costs, scored on budget fit (fits +4, ≤1.2× +2, far
+  over −3), interest overlap, atmosphere, transport and weather; never
+  returns empty — if everything is far over budget the cheapest three
+  still show, honestly labelled as over budget.
+- **Frontend `apps/web/app/discover/page.tsx` (new, 23rd page):** form
+  (departure, total budget, days, start date, travellers, interests,
+  atmosphere, pace, transport, weather) + one-tap example
+  ("€350 · 4 days from Germany"). Results: 3–5 cards with cover, city +
+  country, travel time, match reasons tied to what was entered,
+  cost breakdown with "Fits your €X budget" / "€Y over" pill, weather,
+  highlights, best areas, and "Start planning this trip" — which only
+  prefills Create Trip via query params (city, budget = suggestion
+  total, start, end, travellers, pace, interests); nothing is created
+  until the user confirms there. Offline source line ("Built from
+  ROAM's offline guide — not a live AI plan"), every price labelled
+  "Estimated — check live prices before booking." API-down shows an
+  honest "Couldn't reach ROAM" card. Works signed out.
+- **Navigation:** Sidebar "Discover" now points to `/discover`
+  (was `/buddies`); CONNECT "Travel Buddies" renamed "Buddies"
+  (still `/buddies`); mobile bottom nav Discover → `/discover`.
+- **Create Trip prefill:** `trips/new` reads the query params
+  (validated: city, budget, dates, travellers 1–12, pace, interests
+  filtered to the known list) behind a Suspense boundary, same pattern
+  as buddies/results. `lib/api.ts`: new `discover()` helper; the 90s
+  timeout now covers `/discover` as well as `/ai/*`.
+- **Verification (local, 10 Dec 2026):** root `npm run build` exit 0,
+  web 23/23 pages, API `tsc` clean. `POST /api/discover` Germany /
+  €350 / 4 days / 1 traveller → source `offline`, 5 suggestions:
+  Budapest €310, Prague €340, Krakow €284, Ljubljana €350, Lisbon
+  €410 (€60 over) — every total equals its parts; covers verified
+  city-correct (Budapest Vajdahunyad Castle, Prague Old Town Hall,
+  Krakow Wawel, Ljubljana Cathedral, Lisbon Tram 28). Tiny €50 budget
+  → 3 cheapest, honestly over; 2 travellers €700 → totals double
+  exactly (Krakow €568, per-person €284); bad input → 400.
+  Playwright (18 checks): form submit → 5 cards, offline line, fits
+  pill, estimate label, no overflow at 1440px and 390px, sidebar +
+  bottom-nav links, "Start planning" prefills Create Trip
+  (Budapest, €310 budget on step 2). API-down → "Couldn't reach
+  ROAM" card, no results; API back → 5 cards again. Greps: 0
+  `font-bold`, 0 "Showing saved data", 0 `href="#"` in touched files.
+  Cleanup: servers stopped, store untouched — canonical state
+  verified (5 trips, 9 places, 11 reminders, 4 inbox, 0 expenses,
+  0 comments, 0 votes). **The live Gemini path was NOT tested — no
+  valid key in this VM; on Render it will try Gemini first, then
+  OpenAI, then this offline KB.**
+- **Deliberately not built:** saving/comparing discoveries (no
+  persistence yet — a favourite only becomes a trip via Create Trip);
+  weather is a static season note, not a live forecast; no live
+  transport prices (all costs are estimates).
+
+### Discover fixes — heading, nights, dates handoff (10 Dec 2026)
+
+Three inconsistencies found on re-read, fixed locally (not pushed):
+
+- **Heading lied about fit.** It said "{n} places that fit" even when a
+  suggestion was over budget. Now it says "{n} places for you" and the
+  line under it states honestly how many fit: "All 5 fit your €350
+  budget.", "3 fit your €350 budget · 2 are over.", or when none fit:
+  "None fit your €200 budget — the cheapest is €56 over." The
+  fits/over pill on each card still says it per place.
+- **Nights = days − 1, everywhere.** Stay was charged as days × nightly,
+  but a 4-day trip has 3 nights — Prague showed €140 stay in Discover
+  vs €105 for 3 nights (€35 gap). `buildCosts` in
+  `apps/api/src/routes/discover.ts` now charges
+  stay = travellers × (days − 1) × stayPpNight (0 nights for a 1-day
+  trip); the card label reads "Stay · 3 nights" to match. The LLM
+  prompt says the same ("stay x nights, one fewer than days"). The
+  Create Trip budget split never charged per night — it derives
+  Flights/Stay as an allowance from the total — so with the total now
+  right, Discover, the Create Trip prefill and the budget split all
+  price the same trip the same way. Rule documented in the
+  `discover.ts` and `discoverKb.ts` headers.
+- **Dates always handed off.** "Start planning" only passed start/end
+  when a start date was set, so a no-date search prefilled Create Trip
+  with its Mar 14–18 fallback (5 days) while the budget carried over
+  was priced for the 4 days searched. It now always passes start/end:
+  default start 2027-03-14 (same as Create Trip's own fallback),
+  end = start + days − 1.
+- **Weather "Cool" now scores.** The schema accepted it but `scoreKb`
+  only scored warm/cold, so the control did nothing. `discoverKb`
+  gained a `cool` flag per destination (the mild-climate places:
+  Prague, Lisbon, Porto, Amsterdam, Athens — from their weather
+  notes), scored +1 like warm/cold.
+- **Re-verification (local, 10 Dec 2026):** root build exit 0, web
+  23/23 pages, API `tsc` clean. €350 / 4 days / Germany now returns
+  Budapest €280, Prague €305, Krakow €256, Ljubljana €315, Porto
+  €330 — all 5 fit, every total equals its parts, Prague stay €105
+  (3 nights); Lisbon (€370, €20 over) drops out of the top 5.
+  €200 / 4 days → cheapest Krakow €256, heading "None fit … €56
+  over". 1-day trip → stay €0, totals still sum. Weather cool
+  reorders the list (Prague first, Lisbon enters the top 5).
+  Playwright (18 checks): form submit → 5 cards, heading + fits
+  line, 5 fits pills, "Stay · 3 nights" ×5, no-start-date "Start
+  planning" prefills Create Trip Mar 14–17 with €280 budget and
+  "≈ €70/day over 4 days" on step 2, zero overflow at 1440px and
+  390px. Greps: 0 `font-bold`, 0 "Showing saved data" in touched
+  files. Store untouched — canonical state verified (5 trips, 9
+  places). Live Gemini path still NOT tested (no key in this VM).
+
 ## Verification pass (10 Dec 2026) — independent check of the rebuild, before the push
 
 - **Scope:** full diff of `347f771` re-read file by file; every user-facing

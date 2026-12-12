@@ -45,8 +45,9 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
   const t = token();
   if (t) headers.Authorization = `Bearer ${t}`;
   // AI generation is slow (Render free tier takes ~50s to wake), so /ai/*
-  // calls get a longer timeout than normal calls.
-  const timeoutMs = path.startsWith("/ai/") ? 90_000 : 30_000;
+  // and /discover (which can call an LLM + resolve covers) get a longer
+  // timeout than normal calls.
+  const timeoutMs = path.startsWith("/ai/") || path.startsWith("/discover") ? 90_000 : 30_000;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let res: Response;
@@ -202,6 +203,10 @@ export const getTravelRequests = () => api.get<{ travelRequests: any[] }>("/trav
 export const searchBookings = (body: { type: "stays" | "flights"; destination: string; checkIn: string; checkOut: string; adults?: number }) =>
   api.post<any>("/bookings/search", body);
 export const getBookingSearches = () => api.get<{ searches: any[] }>("/bookings/searches").then((r) => r.searches);
+
+// --- Discover: POST /api/discover { departure, totalBudget, days, ... } -> { source: "gemini"|"openai"|"offline", suggestions: [...] } ---
+// No auth — discovery is the front door and works signed out.
+export const discover = (body: any) => api.post<{ source: string; suggestions: any[] }>("/discover", body);
 
 // --- AI: POST /ai/plan { destination, startDate, endDate, preferences } -> { plan } ---
 export const generateAiPlan = (body: any) => api.post<{ plan: any }>("/ai/plan", body).then((r) => r.plan);

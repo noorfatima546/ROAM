@@ -6,6 +6,7 @@ import { getMe, logout } from "@/lib/api";
 
 const PLAN = [
   { href: "/", label: "Overview" },
+  { href: "/discover", label: "Discover" },
   { href: "/trips", label: "My Trips" },
   { href: "/inbox", label: "Travel Inbox" },
   { href: "/places", label: "Saved Places" },
@@ -16,7 +17,7 @@ const PLAN = [
   { href: "/integrations", label: "Integrations" },
 ];
 const CONNECT = [
-  { href: "/buddies", label: "Travel Buddies" },
+  { href: "/buddies", label: "Buddies" },
   { href: "/connections", label: "My Connections" },
   { href: "/messages", label: "Messages" },
 ];
@@ -25,7 +26,7 @@ const CONNECT = [
 const BOTTOM = [
   { href: "/", label: "Home", icon: "home" },
   { href: "/trips", label: "Trips", icon: "trips" },
-  { href: "/buddies", label: "Discover", icon: "discover" },
+  { href: "/discover", label: "Discover", icon: "discover" },
   { href: "/messages", label: "Messages", icon: "messages" },
   { href: "/settings", label: "Profile", icon: "profile" },
 ] as const;
